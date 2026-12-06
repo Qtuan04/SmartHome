@@ -1,0 +1,17 @@
+{
+  "name": "nha-tuan-ai",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node bootstrap.mjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "espeak-ng": "1.0.2",
+    "mqtt": "^5.16.1",
+    "ws": "^8.23.0"
+  }
+}

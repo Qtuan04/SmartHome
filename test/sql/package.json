@@ -1,0 +1,10 @@
+{
+    "private":  true,
+    "type":  "module",
+    "scripts":  {
+                    "test":  "node all_in_one_test.mjs \u0026\u0026 node activity_history_test.mjs \u0026\u0026 node bridge_test.mjs \u0026\u0026 node admin_test.mjs"
+                },
+    "devDependencies":  {
+                            "@electric-sql/pglite":  "0.5.16"
+                        }
+}

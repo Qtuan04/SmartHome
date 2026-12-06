@@ -1,0 +1,21 @@
+﻿const {PGlite}=await import(process.env.PGLITE_MODULE||'@electric-sql/pglite');
+import {readFile} from 'node:fs/promises';
+import {randomUUID} from 'node:crypto';
+import assert from 'node:assert/strict';
+const db=new PGlite();await db.waitReady;
+await db.exec('create role anon;create role authenticated;');
+await db.exec(await readFile(new URL('../../SUPABASE_ALL_IN_ONE.sql',import.meta.url),'utf8'));
+await db.exec('set role anon');
+const time=new Date(Date.now()-60000).toISOString();
+const record=(topic,payload)=>({ingest_id:randomUUID(),topic,payload:{device:'esp32_smarthome_bridge_test',ts:10,...payload},received_at:time});
+const batch=[record('esp32/dht22/data',{status:'OK',temp_c:28,hum_pct:70}),record('esp32/device/state',{light:'ON',fan:'OFF'})];
+async function store(records){return(await db.query('select public.home_store_mqtt_batch($1::jsonb) as n',[JSON.stringify(records)])).rows[0].n;}
+assert.equal(await store(batch),2);assert.equal(await store(batch),0);
+assert.equal((await db.query('select count(*) as n from public.mqtt_messages')).rows[0].n,2);
+assert.equal((await db.query('select count(*) as n from public.dht_data')).rows[0].n,1);
+assert.equal((await db.query('select count(*) as n from public.home_activity_records')).rows[0].n,2);
+assert.equal(new Date((await db.query('select created_at from public.dht_data')).rows[0].created_at).toISOString(),time);
+await assert.rejects(store([record('esp32/device/state',{light:'OFF'}),record('esp32/light/cmd',{light:'ON'})]));
+assert.equal((await db.query('select count(*) as n from public.mqtt_messages')).rows[0].n,2);
+assert.equal(await store([]),0);
+await db.close();console.log('Bridge SQL checks passed: atomic MQTT/DHT/history, idempotent retries, reception timestamps and invalid batch rollback.');
