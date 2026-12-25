@@ -10,6 +10,17 @@ Cần Android SDK và các yêu cầu do `flutter doctor` kiểm tra. Chưa xác
 
 Backend AI/bộ thu chỉ lắng nghe 127.0.0.1 trên Windows; địa chỉ này trong Android trỏ vào Android. Bản Android debug mặc định dùng `http://10.0.2.2:8787` (địa chỉ Windows trong Android Emulator); web vẫn dùng `http://127.0.0.1:8787`. Không cần adb reverse cho mặc định này. `AI_BACKEND_URL` có thể ghi đè địa chỉ. Script `powershell -ExecutionPolicy Bypass -File backend/connect-emulator.ps1` bật lại bộ thu và tạo thêm đường adb reverse nếu đang kiểm tra bằng địa chỉ 127.0.0.1. Debug cho phép HTTP chỉ tới localhost, 127.0.0.1 và 10.0.2.2; bản release không mở HTTP. Với điện thoại thật cần backend HTTPS có xác thực và cấu hình `AI_BACKEND_URL`. Quyền INTERNET được khai báo cho cả debug và release.
 
+## Trợ lý AI trên Android
+
+Trên Android, chọn nhà rồi bấm biểu tượng **Trợ lý AI** để mở cùng trang Xiaozhi như bản web. Trang có chat chữ, chép lời tiếng Việt bằng dịch vụ nhận dạng của Android, gọi thoại Xiaozhi và đồng bộ lịch sử theo tài khoản và ESP32. Cấp quyền micro trong app khi bắt đầu gọi thoại.
+
+Trợ lý trên bản debug Android mặc định mở backend qua `http://127.0.0.1:8787` trên thiết bị để WebView có thể dùng micro. Chạy lại backend sau khi cập nhật mã. Trên giả lập có thể dùng `backend/connect-emulator.ps1` để khởi động lại bộ thu và nối cổng. Với điện thoại thật, bật USB debugging, kết nối cáp rồi chạy các lệnh sau. Dùng `-s <mã-thiết-bị>` với adb và `-d <mã-thiết-bị>` với Flutter nếu có nhiều thiết bị.
+
+```powershell
+adb reverse tcp:8787 tcp:8787
+flutter run
+```
+
 ## Bộ phiên bản đã kiểm chứng cho debug
 
 - Gradle 8.14.3

@@ -2,7 +2,7 @@
 <html lang="vi">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Trợ lí AI</title>
+<title>Trợ lý AI</title>
 <style>
   :root {
     color-scheme: light;
@@ -17,7 +17,7 @@
     min-height: 100dvh;
     height: 100dvh;
     margin: auto;
-    padding: 20px clamp(12px, 4vw, 32px);
+    padding: 64px clamp(12px, 4vw, 32px) 16px;
     display: grid;
     grid-template-rows: minmax(0, 1fr) auto;
   }
@@ -112,22 +112,60 @@
     button { flex-basis: 36px; width: 36px; height: 40px; }
     input { padding-left: 6px; }
   }
+  nav { position:absolute; top:10px; left:12px; display:flex; gap:6px; }
+  nav button, dialog button { width:auto; padding:0 10px; display:flex; gap:9px; background:transparent; font:500 14px system-ui; border-radius:10px; }
+  dialog { position:fixed; inset:0 auto 0 0; margin:0; width:min(90vw,310px); height:100dvh; max-height:none; padding:18px 12px; border:0; border-right:1px solid #dde6df; color:inherit; background:#fff; }
+  dialog[open] { display:flex; flex-direction:column; }
+  dialog::backdrop { background:#142f2766; }
+  dialog header,.thread { display:flex; align-items:center; justify-content:space-between; gap:2px; }
+  dialog h2 { margin:0 8px; font-size:21px; letter-spacing:-.6px; }
+  dialog h3 { margin:24px 10px 8px; color:#61746d; font-size:13px; }
+  #search { flex:none; width:100%; padding:11px 14px; border:1px solid #dce6df; border-radius:12px; margin:14px 0 0; background:#f6f9f7; }
+  #new-chat { flex:none; background:#24644e; color:white; margin:14px 0 0; padding:0 14px; }
+  #threads { overflow:auto; min-height:0; padding-top:8px; font-size:14px; scrollbar-width:thin; }
+  .thread { border-radius:12px; padding:2px; }
+  .thread:has([aria-current=true]) { background:#def1e7; }
+  .thread button:first-child { display:block; flex:1; min-width:0; text-align:left; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; color:#20382f; }
+  .thread button:last-child { color:#96392d; }
+  .thread button:not(:first-child) { font-size:18px; padding:0 8px; flex:0 0 auto; }
+  time { display:block; margin-top:4px; font:12px system-ui; color:#50685e; }
+  #storage-note { color:#923b21; font-size:13px; }
+  #interrupt { width:auto; padding:0 16px; justify-self:center; background:#dceee4; }
+  #alert-message { color:#922f21; text-align:center; font-weight:600; }
+  @media(min-width:850px) {
+    body:has(#archive[open]) { padding-left:310px; }
+    body:has(#archive[open]) nav { display:none; }
+    body:has(#archive[open]) main { padding-top:20px; }
+  }
 </style>
+<nav aria-label="Hội thoại">
+  <button id="history" aria-controls="archive">☰　Lịch sử</button>
+  <button id="quick-new">＋ Trò chuyện mới</button>
+</nav>
+<dialog id="archive" aria-labelledby="archive-title">
+  <header><h2 id="archive-title">Smart Home</h2><button id="close-history" aria-label="Thu gọn lịch sử" title="Thu gọn lịch sử">◧</button></header>
+  <button id="new-chat">＋ Trò chuyện mới</button>
+  <input id="search" type="search" placeholder="Tìm trong tin nhắn" aria-label="Tìm trong tin nhắn">
+  <div id="threads"></div>
+</dialog>
 <main>
   <h1>Bạn muốn hỏi gì về ngôi nhà?</h1>
   <ul id="messages" aria-label="Hội thoại" aria-live="polite"></ul>
   <section class="composer" aria-label="Soạn tin nhắn">
+    <div id="alert-message" role="alert" hidden></div>
+    <button id="interrupt" hidden>Ngắt lời và nói tiếp</button>
+    <div id="storage-note" hidden role="status"></div>
     <p id="status" role="status"></p>
-    <button id="voice-orb" type="button" hidden disabled aria-label="Gửi câu vừa nói" title="Gửi câu vừa nói">Trợ lí AI</button>
+    <button id="voice-orb" type="button" hidden disabled aria-label="Gửi câu vừa nói" title="Gửi câu vừa nói">Trợ lý AI</button>
     <form id="text-form">
-      <input id="text-input" type="text" maxlength="1200" required placeholder="Nhắn cho Trợ lí AI…" aria-label="Tin nhắn cho Trợ lí AI">
+      <input id="text-input" type="text" maxlength="1200" required placeholder="Nhắn cho Trợ lý AI…" aria-label="Tin nhắn cho Trợ lý AI">
       <button id="mic" type="button" aria-label="Đọc để nhập tiếng Việt" aria-pressed="false" title="Đọc để nhập tiếng Việt">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
           <rect x="9" y="2" width="6" height="13" rx="3"/>
           <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3m-3 0h6"/>
         </svg>
       </button>
-      <button id="voice" type="button" aria-label="Nói chuyện với Trợ lí AI" aria-pressed="false" title="Nói chuyện với Trợ lí AI">
+      <button id="voice" type="button" aria-label="Nói chuyện với Trợ lý AI" aria-pressed="false" title="Nói chuyện với Trợ lý AI">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
           <path d="M3 10v4m4-7v10m5-14v18m5-14v10m4-7v4"/>
         </svg>

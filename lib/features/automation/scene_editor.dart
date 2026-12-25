@@ -202,7 +202,7 @@ class _SceneEditorState extends State<SceneEditor> {
                   if (device == 'light') const Divider(height: 8),
                 ],
                 const Text(
-                    'Hẹn mới thay lịch cũ của cùng thiết bị. ESP32 vẫn chạy lịch khi đóng app; khởi động lại ESP32 sẽ hủy lịch.',
+                    'Hẹn mới thay lịch cũ của cùng thiết bị. ESP32 vẫn chạy lịch khi đóng ứng dụng. Lịch bị hủy khi ESP32 khởi động lại.',
                     style: TextStyle(fontSize: 11, height: 1.5)),
                 if (error != null)
                   Padding(

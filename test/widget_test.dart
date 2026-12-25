@@ -54,7 +54,7 @@ void main() {
     await tester
         .pumpWidget(MaterialApp(home: SmartHomeScreen(controller: home)));
     expect(find.text('Smart Home'), findsOneWidget);
-    expect(find.text('● Offline'), findsOneWidget);
+    expect(find.text('● Ngoại tuyến'), findsOneWidget);
     for (final label in ['Tự động', 'Hoạt động', 'Cài đặt']) {
       await tester.tap(find.text(label).last);
       await tester.pumpAndSettle();

@@ -1,6 +1,6 @@
 ﻿# Lịch sử và Supabase
 
-File database duy nhất: [SUPABASE_ALL_IN_ONE.sql](../SUPABASE_ALL_IN_ONE.sql).
+File cài đặt lịch sử và bộ thu nền là [SUPABASE_ALL_IN_ONE.sql](../SUPABASE_ALL_IN_ONE.sql).
 
 Trong Supabase, mở SQL Editor → New query, dán toàn bộ file và Run. File chạy lại được, không xóa dữ liệu cũ. Dòng kết quả cuối cần có `active_tables=3`, `history_api_ready=true`, `bridge_api_ready=true`.
 
@@ -20,4 +20,4 @@ Bộ thu cần chạy và có Internet để nhận dữ liệu lúc app đóng.
 
 Các bảng cũ được file tổng chuyển sang schema `iothome_archive`. Không xóa dữ liệu trực tiếp chỉ vì thấy nhiều dòng trạng thái định kỳ.
 
-Danh mục quản trị nhà được cài qua [SUPABASE_ADMIN.sql](../SUPABASE_ADMIN.sql). Quản trị viên gán tài khoản Smart Home đã đăng ký và ESP32 đã ghi nhận cho từng nhà. Danh mục dùng để quản lý thông tin nhà. Quyền đăng nhập, điều khiển MQTT và đọc lịch sử vẫn theo cấu hình Smart Home hiện tại.
+Phần quản trị được cài bằng [SUPABASE_ADMIN.sql](../SUPABASE_ADMIN.sql) sau khi cơ sở dữ liệu có các bảng lịch sử. [Hướng dẫn quản trị](admin.md) mô tả RPC, quyền truy cập, cách cập nhật và bài demo.

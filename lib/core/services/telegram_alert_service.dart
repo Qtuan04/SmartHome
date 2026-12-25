@@ -43,7 +43,7 @@ class TelegramAlertService {
     }
     if (token.isEmpty || chatId.isEmpty) {
       lastError =
-          'Chưa cấu hình Telegram. Dùng bộ thu nền hoặc cấu hình riêng khi chạy app.';
+          'Chưa cấu hình Telegram. Dùng bộ thu nền hoặc cấu hình riêng khi chạy ứng dụng.';
       return;
     }
     final time = now();
@@ -58,8 +58,8 @@ class TelegramAlertService {
         data: {
           'chat_id': chatId,
           'text':
-              '🚨 Nhà của Tuấn\n${sensor == 'gas' ? 'Phát hiện khí gas!' : 'Phát hiện lửa!'}\n'
-              'Hãy kiểm tra khu vực cảm biến ngay.\nThiết bị: $device\n'
+              '🚨 Smart Home\n${sensor == 'gas' ? 'Tín hiệu khí gas đạt ngưỡng cảnh báo.' : 'Cảm biến lửa đang báo động.'}\n'
+              'Kiểm tra khu vực cảm biến ngay.\nThiết bị: $device\n'
               'Thời gian: ${time.toLocal().toString().split('.').first}',
         },
       );

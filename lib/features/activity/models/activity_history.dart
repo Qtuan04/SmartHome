@@ -26,14 +26,14 @@ class ActivityEntry {
       return '${devices[entity] ?? entity}: ${action == 'on' ? 'Bật' : 'Tắt'}';
     }
     if (action == 'detected') {
-      return '${devices[entity] ?? entity}: Phát hiện cảnh báo';
+      return '${devices[entity] ?? entity}: Bắt đầu cảnh báo';
     }
     if (action == 'cleared') {
-      return '${devices[entity] ?? entity}: Trở lại bình thường';
+      return '${devices[entity] ?? entity}: Kết thúc cảnh báo';
     }
     final label = {
-          'opened': 'Cửa đã mở',
-          'closed': 'Cửa đã đóng',
+          'opened': 'Lệnh mở cửa',
+          'closed': 'Lệnh đóng cửa',
           'denied': 'Thẻ lạ bị từ chối',
           'registered': 'Đã thêm thẻ',
           'deleted': 'Đã xóa thẻ',

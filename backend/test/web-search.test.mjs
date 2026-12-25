@@ -5,6 +5,8 @@ import { createWebSearch, getWebQuery } from '../src/web-search.mjs';
 test('explicit searches do not intercept home commands', () => {
   assert.equal(getWebQuery('Hãy tìm trên web: cảm biến độ ẩm'), 'cảm biến độ ẩm');
   assert.equal(getWebQuery('Bật đèn phòng'), null);
+  assert.equal(getWebQuery('Có tin mới về thiên văn học không?'), 'thiên văn học');
+  assert.equal(getWebQuery('Có thông tin mới về quạt trong nhà không?'), null);
 });
 
 test('web search supplies safe links and plain-text snippets', async () => {

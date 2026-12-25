@@ -131,7 +131,7 @@ class _ActivityGroupHistoryState extends State<ActivityGroupHistory> {
       final prefs = await SharedPreferences.getInstance();
       dynamic raw = <String, dynamic>{};
       try {
-        raw = jsonDecode(prefs.getString('home_activity_cache') ?? '{}');
+        raw = jsonDecode(prefs.getString(home.preferenceKey('home_activity_cache')) ?? '{}');
       } catch (_) {}
       if (!mounted || version != request) return;
       if (history == null && raw is Map && raw[key] is Map) {
@@ -174,7 +174,7 @@ class _ActivityGroupHistoryState extends State<ActivityGroupHistory> {
           map.remove(map.keys.first);
         }
         try {
-          await prefs.setString('home_activity_cache', jsonEncode(map));
+          await prefs.setString(home.preferenceKey('home_activity_cache'), jsonEncode(map));
         } catch (_) {
           /* Server result remains usable when browser storage is full. */
         }

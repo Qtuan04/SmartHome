@@ -30,6 +30,50 @@ test('Vietnamese home messages use current readings and explicit device commands
   assert.deepEqual(commands, ['on', 'off']);
 });
 
+test('a trailing lamp clarification applies to the earlier lamp in a compound command', async () => {
+  const calls = [];
+  const bridge = {
+    snapshot: () => ({}),
+    setLight: state => calls.push(['light', state]),
+    setFan: state => calls.push(['fan', state]),
+    setPorchLight: state => calls.push(['porch', state]),
+  };
+  await handleHomeMessage('bật đèn với bật quạt cho tôi bật đèn là đèn trong nhà', bridge);
+  await handleHomeMessage('Bật đèn trong phòng và quạt cho tôi đi', bridge);
+  await handleHomeMessage('Bật đèn quạt cho tôi đèn trong nhà', bridge);
+  await handleHomeMessage('tắt đèn với tắt quạt cho tôi đèn là đèn sân', bridge);
+  assert.deepEqual(calls, [['light', 'on'], ['fan', 'on'], ['light', 'on'], ['fan', 'on'],
+    ['light', 'on'], ['fan', 'on'], ['porch', 'off'], ['fan', 'off']]);
+});
+
+test('setting a fan speed and switching the light off after a temperature question', async () => {
+  const calls = [];
+  const bridge = { snapshot: () => ({ temp_c: 32, fan: 'ON', fan_speed: 255 }),
+    setTimer: (...args) => calls.push(args), setFan: (...args) => calls.push(['fan', ...args]),
+    setLight: state => calls.push(['light', state]) };
+  const options = { context: {} };
+  await handleHomeMessage('10 giây nữa bật đèn và bật quạt', bridge, options);
+  await handleHomeMessage('Nhiệt độ hôm nay như thế nào?', bridge, options);
+  await handleHomeMessage('bật quạt nhẹ lại và tắt đèn đi', bridge, options);
+  await handleHomeMessage('Bật quạt qua đèn phòng cho tôi đi', bridge, options);
+  await handleHomeMessage('Tắt đèn và chỉnh quạt nhẹ lại', bridge, options);
+  assert.deepEqual(calls, [['light', 'on', 10], ['fan', 'on', 10], ['fan', 'on', 215], ['light', 'off'],
+    ['light', 'on'], ['fan', 'on', 255], ['light', 'off'], ['fan', 'on', 215]]);
+});
+
+test('bare light-off command follows the currently lit lamp', async () => {
+  const calls = [];
+  const values = { light: 'ON', porch_light: 'OFF' };
+  const bridge = { snapshot: () => values, setLight: state => calls.push(['room', state]),
+    setPorchLight: state => calls.push(['porch', state]) };
+  await handleHomeMessage('Tắt đèn', bridge);
+  Object.assign(values, { light: 'OFF', porch_light: 'ON' });
+  await handleHomeMessage('Tắt đèn đi', bridge);
+  values.light = 'ON';
+  assert.match(await handleHomeMessage('Tắt đèn', bridge), /đều đang bật/);
+  assert.deepEqual(calls, [['room', 'off'], ['porch', 'off']]);
+});
+
 test('explicit door commands actuate while questions and sensor readings stay read-only', async () => {
   const commands = [];
   const bridge = {
@@ -38,7 +82,7 @@ test('explicit door commands actuate while questions and sensor readings stay re
   };
   assert.match(await handleHomeMessage('Hãy mở cửa chính giúp tôi', bridge), /tín hiệu mở cửa/);
   assert.match(await handleHomeMessage('Đóng cửa ra vào nhé', bridge), /tín hiệu đóng cửa/);
-  assert.match(await handleHomeMessage('Cửa đang mở hay đóng?', bridge), /Cửa: đang đóng/);
+  assert.match(await handleHomeMessage('Cửa đang mở hay đóng?', bridge), /Lệnh servo cửa: đóng/);
   assert.match(await handleHomeMessage('Đừng mở cửa', bridge), /không gửi lệnh/);
   await handleHomeMessage('Mở cửa?', bridge);
   await handleHomeMessage('Đóng cửa', bridge, { allowControl: false });
@@ -91,13 +135,30 @@ test('conversational commands handle arrival and leading duration without guessi
   assert.match(await handleHomeMessage('5 giây nữa bật đèn múa quạt', bridge), /đèn phòng sau 5 giây[\s\S]*quạt sau 5 giây/);
   assert.match(await handleHomeMessage('5 giây nữa bật đèn mua quạt', bridge), /Chưa đặt được hẹn/);
   assert.match(await handleHomeMessage('Sau 10 giây thì tắt quạt đi', bridge), /tắt quạt sau 10 giây/);
+  assert.match(await handleHomeMessage('10 giây nữa bật đèn, 20 giây nữa bật quạt cho tôi', bridge, { context }),
+    /đèn phòng sau 10 giây[\s\S]*quạt sau 20 giây/);
+  await handleHomeMessage('Hiện giờ quạt thế nào?', bridge, { context });
+  assert.match(await handleHomeMessage('10 giây nữa bật đèn và bật quạt', bridge),
+    /đèn phòng sau 10 giây[\s\S]*quạt sau 10 giây/);
+  assert.match(await handleHomeMessage('10 giây nữa tắt đèn và giảm quạt lại cho tôi', bridge),
+    /xác nhận hẹn tắt đèn phòng sau 10 giây[\s\S]*Chưa hỗ trợ hẹn giờ giảm tốc độ quạt/);
   await handleHomeMessage('Nếu tôi về nhà rồi mở cửa đi', bridge);
   await handleHomeMessage('Tôi về nhà rồi mở cửa đi?', bridge);
   await handleHomeMessage('Tôi về nhà rồi đừng mở cửa', bridge);
   await handleHomeMessage('5 giây nữa bật đèn với quạt?', bridge);
+  for (const ending of ['luôn', 'nhé']) {
+    const reply = await handleHomeMessage(`10 giây nữa tắt quạt và đèn trong phòng ${ending}`, bridge);
+    assert.match(reply, /hẹn tắt đèn phòng sau 10 giây/);
+    assert.match(reply, /hẹn tắt quạt sau 10 giây/);
+  }
   assert.deepEqual(calls, [
     ['door', 'open'], ['light', 'on', 5], ['fan', 'on', 5],
     ['light', 'on', 5], ['fan', 'on', 5], ['fan', 'off', 10],
+    ['light', 'on', 10], ['fan', 'on', 20],
+    ['light', 'on', 10], ['fan', 'on', 10],
+    ['light', 'off', 10],
+    ['light', 'off', 10], ['fan', 'off', 10],
+    ['light', 'off', 10], ['fan', 'off', 10],
   ]);
 });
 
@@ -202,7 +263,7 @@ test('natural requests distinguish current state from historical data', async ()
   assert.match(await ask('Bật đèn phòng khách giùm mình'), /đã bật đèn phòng/);
   assert.match(await ask('Trong phòng nóng cỡ nào rồi'), /27 °C/);
   assert.match(await ask('Nhà lúc này có đủ sáng chứ'), /70 lux/);
-  assert.match(await ask('Cửa ra vào đã đóng chưa'), /Cửa: đang đóng/);
+  assert.match(await ask('Cửa ra vào đã đóng chưa'), /Lệnh servo cửa: đóng/);
   await ask('Nếu trời nóng thì bật quạt');
   await ask('Đừng tắt ngay đèn phía trước');
   assert.deepEqual(calls, ['fan:on', 'porch:off', 'light:on']);
@@ -291,9 +352,11 @@ test('historical follow-ups can swap devices or dates and reject invalid dates b
     ['porch_light', '2026-11-30'], ['fan', '2026-11-30'], ['fan', '2026-11-29'],
   ]);
   assert.match(await ask('Quạt chạy bao lâu ngày 31/11?'), /không hợp lệ/);
-  assert.match(await ask('Quạt chạy bao lâu tuần trước?'), /một ngày hoặc một tháng/);
-  assert.match(await ask('Ánh sáng hôm qua?'), /chỉ có chỉ số ánh sáng trực tiếp/);
-  assert.equal(queries.length, 3);
+  await ask('Quạt chạy bao lâu tuần trước?');
+  assert.deepEqual(queries.at(-1), {group:'devices',entity:'fan',period:'week',date:'2026-11-23'});
+  await ask('Ánh sáng hôm qua?');
+  assert.deepEqual(queries.at(-1), {group:'telemetry',entity:'lux',period:'day',date:'2026-11-30'});
+  assert.equal(queries.length, 5);
 });
 
 test('typing errors are tolerated in text and follow-ups without guessing a control verb', async () => {
@@ -322,4 +385,155 @@ test('typing errors are tolerated in text and follow-ups without guessing a cont
   assert.deepEqual(commands, []);
   assert.match(await ask('Bật quatj'), /đã bật quạt/);
   assert.deepEqual(commands, ['on']);
+});
+test('reports the whole home and adjusts the fan in the same conversation', async () => {
+  const calls = [];
+  let speed = 215;
+  const bridge = {
+    snapshot: () => ({ temp_c: 28, hum_pct: 67, light: 'OFF', porch_light: 'ON',
+      fan: 'ON', fan_speed: speed, gas: 'NORMAL', fire: null, door_open: false }),
+    async setFan(state, level) {
+      calls.push([state, level]);
+      speed = level;
+    },
+  };
+  const context = {};
+  const ask = message => handleHomeMessage(message, bridge, { context });
+  const overview = await ask('Trạng thái hiện tại nhà như nào rồi?');
+  for (const item of ['28 °C', '67 %', 'Đèn phòng: đang tắt', 'Đèn sân: đang bật',
+    'Quạt: đang bật mức nhẹ', 'không phát hiện khí gas', 'Cảm biến lửa: chưa có dữ liệu mới',
+    'servo cửa: đóng']) assert.ok(overview.includes(item), item);
+  await ask('Mở quạt nhé');
+  assert.match(await ask('Quạt nhẹ lại'), /mức trung bình/);
+  assert.match(await ask('Nhẹ lại nữa'), /mức nhẹ/);
+  assert.match(await ask('Nhẹ lại'), /nhẹ nhất/);
+  for (const message of ['Chỉnh mức trung bình', 'Mạnh lên',
+    'Cho quạt mở nhẹ', 'Mở quạt']) await ask(message);
+  await ask('Đừng mở quạt nhẹ');
+  await ask('Mở quạt nhẹ?');
+  await ask('Đèn sân đang bật không?');
+  await ask('Nhẹ lại');
+  await handleHomeMessage('Chỉnh quạt mức nhẹ', bridge, { allowControl: false });
+  assert.deepEqual(calls, [255, 235, 215, 235, 255, 215, 255].map(speed => ['on', speed]));
+});
+test('whole-home reports and follow-up periods use the same subject', async () => {
+  const queries = [];
+  const context = {};
+  const ask = message => handleHomeMessage(message,null,{context,now:new Date('2026-12-19T12:00:00Z'),
+    historyReader:{async read(query){queries.push(query);return {range:{label:query.date},groups:{}};}}});
+  await ask('Báo cáo tuần này');
+  await ask('Còn năm ngoái?');
+  await ask('Tốc độ quạt tháng 11/2026?');
+  await ask('Còn năm 2025?');
+  await ask('Cửa tuần thứ 1 năm 2025?');
+  assert.deepEqual(queries.map(q=>[q.group,q.entity,q.period,q.date]),[
+    ['all','all','week','2026-12-14'],['all','all','year','2025-01-01'],
+    ['telemetry','fan_speed','month','2026-11-01'],['telemetry','fan_speed','year','2025-01-01'],
+    ['access','door','week','2024-12-30']]);
+});
+test('Vietnamese usage follow-ups retain selected devices and resolve previous calendar periods',async()=>{
+  const calls=[],context={};
+  const historyReader={async read(query,options){calls.push({query,options});return {range:{label:query.date},groups:{}};}};
+  const ask=message=>handleHomeMessage(message,null,{context,historyReader,now:new Date('2026-01-03T10:00:00Z')});
+  await ask('Tuần qua ngày nào dùng đèn sân và quạt nhiều nhất?');
+  await ask('Còn tháng qua?');
+  await ask('Thường dùng vào giờ nào?');
+  assert.deepEqual(calls.map(c=>[c.query.period,c.query.date,c.options.usage,c.options.entities]),[
+    ['week','2025-12-22','mostUsedDay',['porch_light','fan']],['month','2025-12-01',true,['porch_light','fan']],
+    ['month','2025-12-01',true,['porch_light','fan']]]);
+});
+test('porch speech aliases preserve questions, negation and the correct output', async () => {
+  const calls = [];
+  const bridge = {
+    snapshot: () => ({ light: 'OFF', porch_light: 'ON' }),
+    setLight: state => calls.push(['room', state]),
+    setPorchLight: state => calls.push(['porch', state]),
+  };
+  const context = {};
+  const ask = message => handleHomeMessage(message, bridge, { context });
+  assert.match(await ask('Bật đèn xanh'), /bật đèn sân/);
+  await ask('Tắt đi');
+  await ask('Mở đèn xăng giúp tôi');
+  await ask('Tắt đèn ngoài xanh');
+  assert.match(await ask('Đèn xăng đang bật không?'), /Đèn sân/);
+  await ask('Đừng bật đèn xanh');
+  await ask('Bật đèn xăng?');
+  await ask('Bật đèn xanh lá');
+  await ask('Đèn xanh giao thông là gì?');
+  assert.deepEqual(calls, [['porch','on'], ['porch','off'], ['porch','on'], ['porch','off']]);
+});
+
+test('spoken timers resolve đèn nhà as the indoor light alongside the fan', async () => {
+  const calls = [];
+  const bridge = { setTimer: async (...args) => calls.push(args) };
+  const reply = await handleHomeMessage('10 giây nữa tắt đèn nhà và quạt', bridge);
+  assert.match(reply, /đèn phòng sau 10 giây/);
+  assert.match(reply, /quạt sau 10 giây/);
+  assert.deepEqual(calls, [['light', 'off', 10], ['fan', 'off', 10]]);
+});
+
+test('timer off skips only devices confirmed off with no pending on timer', async () => {
+  const calls = [];
+  const state = { online: true, light: 'OFF', fan: 'OFF',
+    light_on_remaining_s: 0, fan_on_remaining_s: 0 };
+  const bridge = { snapshot: () => state, setTimer: async (...args) => calls.push(args) };
+  const ask = () => handleHomeMessage('10 giây nữa tắt đèn trong nhà và quạt', bridge);
+  assert.match(await ask(), /Đèn phòng đang tắt sẵn.*Quạt đang tắt sẵn/s);
+  assert.deepEqual(calls, []);
+  state.fan = 'ON';
+  assert.match(await ask(), /Đèn phòng đang tắt sẵn.*hẹn tắt quạt sau 10 giây/s);
+  state.fan = 'OFF';
+  state.fan_on_remaining_s = 5;
+  assert.match(await ask(), /hẹn tắt quạt sau 10 giây/);
+  assert.deepEqual(calls, [['fan', 'off', 10], ['fan', 'off', 10]]);
+});
+
+test('a hot-room preface does not mask an explicit fan command', async () => {
+  const calls = [];
+  const bridge = {
+    snapshot: () => ({ fan: 'OFF', temp_c: 27.9 }),
+    diagnostics: () => ({ online: true, values: { fan: 'OFF', temp_c: 27.9 } }),
+    setFan: async (...args) => calls.push(args),
+  };
+  const message = 'được rồi nóng quá bật quạt cho tôi đi';
+  assert.match(await handleHomeMessage(message, bridge, { context: {} }), /bật quạt/i);
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], 'on');
+  await handleHomeMessage(message + '?', bridge, { context: {} });
+  await handleHomeMessage('Nóng quá đừng bật quạt', bridge, { context: {} });
+  await handleHomeMessage(message, bridge, { allowControl: false, context: {} });
+  assert.equal(calls.length, 1);
+});
+
+test('condition prefaces preserve explicit commands, speed and relative timers', async () => {
+  const calls = [];
+  const bridge = {
+    coach: { answer: async () => null, resolveAlias: text => text, data: { levels: {} } },
+    snapshot: () => ({ temp_c: 28, fan: 'ON', light: 'ON' }),
+    diagnostics: () => ({ online: true, values: { temp_c: 28, fan: 'ON', light: 'ON' } }),
+    setFan: async (...args) => calls.push(['fan', ...args]),
+    setLight: async (...args) => calls.push(['light', ...args]),
+    setPorchLight: async (...args) => calls.push(['porch_light', ...args]),
+    setTimer: async (...args) => calls.push(['timer', ...args]),
+  };
+  const positives = [
+    ['Nóng quá bật quạt mức vừa', [['fan', 'on', 235]]],
+    ['Trời tối quá, bật đèn phòng giúp tôi', [['light', 'on']]],
+    ['Ngoài trời tối quá, bật đèn sân', [['porch_light', 'on']]],
+    ['Lạnh quá thì tắt quạt', [['fan', 'off']]],
+    ['Sáng quá tắt đèn phòng và quạt', [['light', 'off'], ['fan', 'off']]],
+    ['Nóng quá, hẹn bật quạt sau 2 phút', [['timer', 'fan', 'on', 120]]],
+    ['Lạnh quá, 10 giây nữa tắt quạt', [['timer', 'fan', 'off', 10]]],
+  ];
+  for (const [message, expected] of positives) {
+    calls.length = 0;
+    await handleHomeMessage(message, bridge, { context: {} });
+    assert.deepEqual(calls, expected, message);
+  }
+  for (const message of ['Tối quá, đừng bật đèn phòng', 'Nếu trời tối quá thì bật đèn phòng',
+    'Nóng quá, bật quạt được không?', 'Lạnh quá, tắt quạt chưa?', 'Nóng quá', 'Tối quá, bật đèn phòng và làm gì đó']) {
+    calls.length = 0;
+    await handleHomeMessage(message, bridge, { context: {} });
+    assert.deepEqual(calls, [], message);
+  }
 });

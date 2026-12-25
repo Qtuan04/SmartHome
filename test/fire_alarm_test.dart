@@ -82,7 +82,7 @@ void main() {
     await tester.tap(find.text('Gọi 114'));
     await tester.pumpAndSettle();
     expect(launched.toString(), 'tel:114');
-    await tester.tap(find.text('Tắt còi'));
+    await tester.tap(find.text('Yêu cầu tắt còi'));
     expect(home.commands.single, {'buzzer_mute_s': 60});
     await tester.runAsync(() async {
       final img = await (key.currentContext!.findRenderObject()

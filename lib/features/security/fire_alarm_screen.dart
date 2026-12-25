@@ -192,7 +192,7 @@ class _FireAlarmScreenState extends State<FireAlarmScreen> {
                                                               ? 'Đang chờ ESP32…'
                                                               : muted
                                                                   ? 'Còi tạm tắt · ${home.data['buzzer_mute_remaining_s'] ?? 0}s'
-                                                                  : 'Tắt còi'))),
+                                                                  : 'Yêu cầu tắt còi'))),
                                                   if (home.error != null &&
                                                       !canMute)
                                                     Padding(

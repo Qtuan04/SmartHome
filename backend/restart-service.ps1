@@ -16,7 +16,7 @@ if(-not $StopOnly){
   Start-ScheduledTask -TaskName IotHome-BackgroundBridge
   $ready=$false
   for($attempt=0;$attempt -lt 15;$attempt++){
-    try{$health=Invoke-RestMethod 'http://127.0.0.1:8787/health' -TimeoutSec 1;if($health.provider -eq 'gemini'){$ready=$true;break}}catch{}
+    try{$health=Invoke-RestMethod 'http://127.0.0.1:8787/health' -TimeoutSec 1;if($health.provider -eq 'local'){$ready=$true;break}}catch{}
     Start-Sleep -Seconds 1
   }
   if(-not $ready){throw 'Bộ thu chưa sẵn sàng. Kiểm tra backend/data/service.log.'}

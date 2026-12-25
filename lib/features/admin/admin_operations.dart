@@ -9,37 +9,30 @@ bool _fresh(Object? timestamp, Object? reference) {
 }
 
 extension _Operations on _AdminConsoleState {
-  void _showSafety({bool alertsOnly = true}) {
-    _alerts = alertsOnly;
-    _eventSearch.clear();
-    _eventHours = alertsOnly ? 24 : 0;
-    _eventKind = alertsOnly ? 'safety' : '';
-    _eventLimit = 20;
-    _select(_Tab.events);
-  }
-
   List<_Json> _nodes(_Json data) {
     final observed = _rows(data, 'devices');
+    if (data['inventory_complete'] == true) return observed;
+    final observedIds = {for (final node in observed) node['device_id']};
     return [
       ...observed,
       for (final id in _house?.nodes ?? const <String>[])
-        if (!observed.any((node) => node['device_id'] == id)) {'device_id': id},
+        if (!observedIds.contains(id)) {'device_id': id},
     ];
   }
 
   Widget _overview(BuildContext context, _Json data) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final house = _house;
+    if (house != null) return _houseOverview(context, data, house);
     final reference = data['generated_at'];
     final nodes = _nodes(data);
-    final fresh = nodes
-        .where((node) => _fresh(node['last_seen'], reference))
-        .length;
-    final signals = _rows(data, 'safety_signals');
-    final alerts = signals.where((signal) => signal['state'] == true).toList();
-    final recentAlerts = alerts
-        .where((signal) => _fresh(signal['occurred_at'], reference))
-        .length;
+    final health = <_DeviceHealth, int>{};
+    for (final node in nodes) {
+      final status = _DeviceHealth.from(node['last_seen'], reference);
+      health.update(status, (count) => count + 1, ifAbsent: () => 1);
+    }
+    final fresh = health[_DeviceHealth.fresh] ?? 0;
     final info = colors.brightness == Brightness.dark
         ? const Color(0xFF38BDF8)
         : const Color(0xFF0369A1);
@@ -47,163 +40,68 @@ extension _Operations on _AdminConsoleState {
         ? const Color(0xFFA78BFA)
         : const Color(0xFF6D28D9);
     final warning = adminWarningColor(colors);
+    final summary = data['operations'] as _Json? ?? {};
     final metrics = [
       _Metric(
-        icon: Icons.developer_board_outlined,
-        color: colors.primary,
-        label: 'ESP32 gửi trong 2 phút',
-        value: '$fresh / ${nodes.length}',
-        onTap: () {
-          _deviceSearch.clear();
-          _stale = false;
-          _select(_Tab.devices);
-        },
-      ),
-      _Metric(
-        icon: Icons.sensors,
+        icon: Icons.home_work_outlined,
         color: info,
-        label: 'Bản tin MQTT · 24 giờ',
-        value: '${data['messages_today'] ?? '—'}',
-        onTap: null,
-      ),
-      _Metric(
-        icon: Icons.warning_amber_rounded,
-        color: warning,
-        label: 'Cảnh báo · 24 giờ',
-        value: '${data['safety_today'] ?? '—'}',
-        onTap: _showSafety,
+        label: 'Tổng số nhà',
+        value: '${summary['houses'] ?? '—'}',
+        actionLabel: '${summary['locked'] ?? '—'} đã khóa · Xem nhà',
+        onTap: () => _openHouseDirectory(''),
       ),
       _Metric(
         icon: Icons.people_outline,
         color: violet,
-        label: _house == null ? 'Tài khoản hệ thống' : 'Thành viên của nhà',
+        label: 'Tổng tài khoản',
         value: '${data['accounts_total'] ?? '—'}',
-        onTap: _house == null ? () => _select(_Tab.accounts) : null,
+        actionLabel:
+            data['accounts_total'] is num && data['admins_total'] is num
+            ? '${data['accounts_total'] - data['admins_total']} người dùng · ${data['admins_total']} admin'
+            : 'Xem tài khoản',
+        onTap: _openAccounts,
+      ),
+      _Metric(
+        icon: Icons.sensors,
+        color: info,
+        label: 'Thiết bị và cảm biến',
+        value: summary.isEmpty
+            ? '—'
+            : '${summary['devices'] + summary['sensors']}',
+        actionLabel: summary.isEmpty
+            ? 'Xem theo nhà'
+            : '${summary['devices']} thiết bị · ${summary['sensors']} cảm biến',
+        onTap: () => _openHouseDirectory(''),
+      ),
+      _Metric(
+        icon: Icons.developer_board_outlined,
+        color: nodes.isEmpty
+            ? colors.outline
+            : fresh == nodes.length
+            ? adminSuccessColor(colors)
+            : warning,
+        label: 'ESP32 gửi trong 2 phút',
+        value: '$fresh / ${nodes.length}',
+        actionLabel: fresh == nodes.length
+            ? 'Xem danh sách ESP32'
+            : '${nodes.length - fresh} chưa có mẫu mới',
+        onTap: _openDeviceFilter,
       ),
     ];
 
-    final safety = _Panel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('Giám sát an toàn', style: theme.textTheme.titleLarge),
-          const SizedBox(height: 4),
-          Text(
-            'Trạng thái khí ga và lửa gần nhất trong 7 ngày',
-            style: TextStyle(color: colors.onSurfaceVariant),
-          ),
-          const SizedBox(height: 12),
-          _Status(
-            label: recentAlerts > 0
-                ? '$recentAlerts tín hiệu nguy hiểm vừa ghi nhận'
-                : alerts.isNotEmpty
-                ? '${alerts.length} tín hiệu cũ cần kiểm tra'
-                : signals.isEmpty
-                ? 'Chưa có trạng thái cảm biến'
-                : 'Chưa ghi nhận tín hiệu nguy hiểm mới',
-            color: recentAlerts > 0
-                ? colors.error
-                : (alerts.isNotEmpty || signals.isEmpty)
-                ? warning
-                : colors.primary,
-            icon: recentAlerts > 0
-                ? Icons.warning_amber_rounded
-                : Icons.shield_outlined,
-          ),
-          const SizedBox(height: 6),
-          for (final signal in alerts.take(3))
-            ListTile(
-              contentPadding: EdgeInsets.zero,
-              dense: true,
-              leading: Icon(Icons.warning_amber_rounded, color: warning),
-              title: Text(_entity(signal['entity'])),
-              subtitle: Text(
-                '${signal['device_id']}\n${_date(signal['occurred_at'])}',
-              ),
-            ),
-          if (alerts.length > 3)
-            Text('Còn ${alerts.length - 3} tín hiệu trong dữ liệu trạng thái.'),
-          const SizedBox(height: 8),
-          TextButton.icon(
-            onPressed: _showSafety,
-            icon: const Icon(Icons.arrow_forward, size: 18),
-            label: const Text('Xem nhật ký cảnh báo'),
-          ),
-        ],
-      ),
-    );
-
-    final events = _rows(data, 'events');
+    final recentActivity =
+        (data['recent_admin'] is List
+                ? _rows(data, 'recent_admin')
+                : _rows(summary, 'activity'))
+            .where(_visibleAuditEntry)
+            .take(5);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Wrap(
-          spacing: 12,
-          runSpacing: 8,
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            Text(
-              'Dữ liệu lúc ${_date(reference)}',
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: colors.onSurfaceVariant,
-              ),
-            ),
-            if (nodes.length > fresh)
-              TextButton.icon(
-                onPressed: () {
-                  _deviceSearch.clear();
-                  _stale = true;
-                  _select(_Tab.devices);
-                },
-                icon: Icon(
-                  Icons.sensors_off_outlined,
-                  size: 18,
-                  color: warning,
-                ),
-                label: Text('${nodes.length - fresh} ESP32 cần kiểm tra'),
-              ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        LayoutBuilder(
-          builder: (context, size) {
-            final columns = size.maxWidth >= 760
-                ? 4
-                : size.maxWidth >= 280
-                ? 2
-                : 1;
-            return Wrap(
-              spacing: 12,
-              runSpacing: 12,
-              children: [
-                for (final metric in metrics)
-                  SizedBox(
-                    width: (size.maxWidth - (columns - 1) * 12) / columns,
-                    child: metric,
-                  ),
-              ],
-            );
-          },
-        ),
-        const SizedBox(height: 16),
-        LayoutBuilder(
-          builder: (context, size) {
-            final chart = _Traffic(buckets: _rows(data, 'hourly'));
-            if (size.maxWidth < 780) {
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [safety, const SizedBox(height: 12), chart],
-              );
-            }
-            return Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(flex: 5, child: chart),
-                const SizedBox(width: 14),
-                Expanded(flex: 3, child: safety),
-              ],
-            );
-          },
+        _AdaptiveGrid(
+          maxColumns: metrics.length,
+          minWidth: 176,
+          children: metrics,
         ),
         const SizedBox(height: 16),
         _Panel(
@@ -213,17 +111,39 @@ extension _Operations on _AdminConsoleState {
               Wrap(
                 alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
-                spacing: 8,
                 children: [
                   Text('Hoạt động gần đây', style: theme.textTheme.titleLarge),
                   TextButton(
-                    onPressed: () => _showSafety(alertsOnly: false),
-                    child: const Text('Xem tất cả sự kiện'),
+                    onPressed: _openAudit,
+                    child: const Text('Xem nhật ký quản trị'),
                   ),
                 ],
               ),
-              if (events.isEmpty) const Text('Chưa có sự kiện để hiển thị.'),
-              for (final event in events.take(4)) _eventRow(context, event),
+              if (recentActivity.isEmpty)
+                const Text('Chưa có hoạt động quản trị.')
+              else
+                for (final activity in recentActivity)
+                  ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: const Icon(Icons.history),
+                    title: Text(
+                      [
+                        _auditAction(activity['action']),
+                        if (activity['target'] case final String target
+                            when target.isNotEmpty)
+                          target,
+                      ].join(' · '),
+                    ),
+                    subtitle: Text(
+                      [
+                        if (activity['actor'] case final String actor
+                            when actor.isNotEmpty)
+                          actor,
+                        _dateTime(activity['occurred_at']),
+                        if (activity['status'] == 'failed') 'Thất bại',
+                      ].join(' · '),
+                    ),
+                  ),
             ],
           ),
         ),
@@ -232,64 +152,213 @@ extension _Operations on _AdminConsoleState {
   }
 
   Widget _devices(BuildContext context, _Json data) {
+    const pageSize = 10;
     final reference = data['generated_at'];
-    final query = _deviceSearch.text.trim().toLowerCase();
+    final query = _searchText(_deviceSearch.text);
     final all = _nodes(data);
-    final nodes = all
-        .where(
-          (node) =>
-              '${node['device_id']}'.toLowerCase().contains(query) &&
-              (!_stale || !_fresh(node['last_seen'], reference)),
-        )
-        .toList();
+    final sensors = {for (final n in all) n: _BoardSensors(n, reference)};
+    bool faulty(_Json n) => sensors[n]!.problems.isNotEmpty;
+    bool servicing(_Json n) => n['servicing_since'] != null;
+    _DeviceHealth health(_Json n) =>
+        _DeviceHealth.from(n['last_seen'], reference);
+    int priority(_Json n) => health(n) == _DeviceHealth.stale
+        ? 0
+        : health(n) == _DeviceHealth.missing
+        ? 1
+        : faulty(n)
+        ? 2
+        : servicing(n)
+        ? 3
+        : n['home_id'] == null
+        ? 4
+        : 5;
+    String name(_Json n) =>
+        _searchText('${n['label'] ?? ''} ${n['device_id']}');
+    final nodes =
+        all
+            .where(
+              (n) =>
+                  [
+                    name(n),
+                    _boardHome(n),
+                    '${n['home_login'] ?? ''}',
+                    '${n['location'] ?? ''}',
+                  ].any((v) => _searchText(v).contains(query)) &&
+                  (!_unassignedOnly || n['home_id'] == null) &&
+                  (_healthFilter == null || health(n) == _healthFilter) &&
+                  switch (_fleetGroup) {
+                    'Cần kiểm tra' => faulty(n),
+                    'Đang bảo trì' => servicing(n),
+                    'Đã lên lịch' =>
+                      !servicing(n) && n['maintenance_due'] != null,
+                    _ => true,
+                  },
+            )
+            .toList()
+          ..sort((a, b) {
+            final order = switch (_fleetSort) {
+              'Tên thiết bị' => name(a).compareTo(name(b)),
+              'Tên nhà' => _boardHome(a).compareTo(_boardHome(b)),
+              'Gần nhất' => '${b['last_seen'] ?? ''}'.compareTo(
+                '${a['last_seen'] ?? ''}',
+              ),
+              'Lâu nhất' => '${a['last_seen'] ?? ''}'.compareTo(
+                '${b['last_seen'] ?? ''}',
+              ),
+              _ => priority(a).compareTo(priority(b)),
+            };
+            return order == 0 ? name(a).compareTo(name(b)) : order;
+          });
+    void reset() {
+      _deviceSearch.clear();
+      _healthFilter = null;
+      _unassignedOnly = false;
+      _fleetGroup = 'Tất cả';
+      _devicePage = 0;
+    }
+
+    final lastPage = nodes.isEmpty ? 0 : (nodes.length - 1) ~/ pageSize;
+    final page = _devicePage.clamp(0, lastPage);
+    final visible = nodes.skip(page * pageSize).take(pageSize);
     final colors = Theme.of(context).colorScheme;
     Widget status(_Json node) {
       final seen = node['last_seen'];
-      if (seen == null) {
-        return _Status(
-          label: 'Chưa có dữ liệu',
-          color: colors.onSurfaceVariant,
-        );
-      }
-      return _fresh(seen, reference)
-          ? _Status(label: 'Vừa gửi dữ liệu', color: colors.primary)
-          : _Status(
-              label: 'Chưa gửi trong 2 phút',
-              color: adminWarningColor(colors),
-            );
+      final health = _DeviceHealth.from(seen, reference);
+      return _Status(
+        label: switch (health) {
+          _DeviceHealth.fresh => 'Trực tuyến',
+          _DeviceHealth.stale => 'Mất liên lạc',
+          _DeviceHealth.missing => 'Chưa có dữ liệu',
+        },
+        color: health.color(colors),
+        icon: health.icon,
+      );
     }
 
-    String climate(_Json node) {
-      final readings = node['climate'] as _Json?;
-      if (readings == null) return '—';
-      final temperature = readings['temperature'];
-      final humidity = readings['humidity'];
-      return '${temperature == null ? '—' : '$temperature °C'} · ${humidity == null ? '—' : '$humidity%'}';
-    }
+    String climate(_Json node) => _climateSummary(node, reference);
 
-    void details(_Json node) {
-      final readings = node['climate'] as _Json?;
-      _details(context, '${node['device_id']}', [
-        (
-          'Trạng thái',
-          node['last_seen'] == null
-              ? 'Chưa có dữ liệu gần đây'
-              : _fresh(node['last_seen'], reference)
-              ? 'Vừa gửi dữ liệu'
-              : 'Chưa gửi trong 2 phút',
-        ),
-        ('Nhận dữ liệu lần cuối', _date(node['last_seen'])),
-        ('Bản tin MQTT trong 24 giờ', '${node['messages_today'] ?? 0}'),
-        if (readings != null) ...[
-          ('Nhiệt độ và độ ẩm', climate(node)),
-          ('Thời điểm đo', _date(readings['recorded_at'])),
+    void details(_Json node) =>
+        _showDeviceDetails(context, node, reference, climate(node));
+
+    Widget identity(_Json node) {
+      final label = '${node['label'] ?? ''}';
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (label.isNotEmpty) Text(label),
+          Text(
+            '${node['device_id']}',
+            style: label.isEmpty ? null : Theme.of(context).textTheme.bodySmall,
+          ),
+          Text(
+            [
+              if (_house == null) _boardHome(node),
+              if ('${node['location'] ?? ''}'.isNotEmpty) node['location'],
+            ].join(' · '),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          if (servicing(node) || node['maintenance_due'] != null)
+            Text(
+              servicing(node) ? 'Đang bảo trì' : 'Đã lên lịch bảo trì',
+              style: TextStyle(color: colors.primary),
+            ),
         ],
-      ]);
+      );
     }
 
+    Widget channels(_Json n) {
+      final info = sensors[n]!;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            info.summary,
+            style: TextStyle(
+              color: faulty(n) ? adminWarningColor(colors) : null,
+            ),
+          ),
+          if (faulty(n))
+            Text(
+              [
+                info.problems.first,
+                if (info.problems.length > 1)
+                  '+${info.problems.length - 1} kênh',
+              ].join(' · '),
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+        ],
+      );
+    }
+
+    Widget actions(_Json n) => Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        TextButton(
+          onPressed: () => details(n),
+          child: Text(priority(n) < 3 ? 'Kiểm tra' : 'Chi tiết'),
+        ),
+        _boardMenu(context, n),
+      ],
+    );
+    final unassigned = all.where((n) => n['home_id'] == null).length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        _FleetMetrics(
+          children: [
+            for (final (label, count, icon, color, filter) in [
+              (
+                'Tổng ESP32',
+                all.length,
+                Icons.developer_board,
+                colors.primary,
+                null,
+              ),
+              (
+                'Trực tuyến',
+                all.where((n) => health(n) == _DeviceHealth.fresh).length,
+                Icons.sensors,
+                adminSuccessColor(colors),
+                _DeviceHealth.fresh,
+              ),
+              (
+                'Mất liên lạc',
+                all.where((n) => health(n) == _DeviceHealth.stale).length,
+                Icons.sensors_off,
+                colors.error,
+                _DeviceHealth.stale,
+              ),
+              (
+                'Cần kiểm tra',
+                all.where(faulty).length,
+                Icons.warning_amber,
+                adminWarningColor(colors),
+                null,
+              ),
+              (
+                'Đang bảo trì',
+                all.where(servicing).length,
+                Icons.build_outlined,
+                colors.primary,
+                null,
+              ),
+            ])
+              _Metric(
+                label: label,
+                value: '$count',
+                color: color,
+                icon: icon,
+                onTap: () => _update(() {
+                  reset();
+                  _healthFilter = filter;
+                  if (label == 'Cần kiểm tra' || label == 'Đang bảo trì') {
+                    _fleetGroup = label;
+                  }
+                }),
+              ),
+          ],
+        ),
+        const SizedBox(height: 14),
         Wrap(
           spacing: 10,
           runSpacing: 8,
@@ -297,57 +366,132 @@ extension _Operations on _AdminConsoleState {
           children: [
             SizedBox(
               width: 270,
-              child: TextField(
+              child: _AdminSearch(
                 controller: _deviceSearch,
-                decoration: const InputDecoration(
-                  labelText: 'Tìm mã ESP32',
-                  prefixIcon: Icon(Icons.search),
-                ),
-                onChanged: (_) => _update(() {}),
+                label: _house == null
+                    ? 'Thiết bị, vị trí, nhà, chủ nhà'
+                    : 'Tên, mã hoặc vị trí ESP32',
+                onChanged: (_) => _update(() => _devicePage = 0),
               ),
             ),
-            FilterChip(
-              label: const Text('Cần kiểm tra kết nối'),
-              selected: _stale,
-              onSelected: (value) => _update(() => _stale = value),
+            DropdownButton<String>(
+              value: _fleetGroup,
+              items: [
+                for (final g in [
+                  'Tất cả',
+                  'Cần kiểm tra',
+                  'Đang bảo trì',
+                  'Đã lên lịch',
+                ])
+                  DropdownMenuItem(value: g, child: Text(g)),
+              ],
+              onChanged: (g) => _update(() {
+                _fleetGroup = g!;
+                _devicePage = 0;
+              }),
             ),
+            DropdownButton<String>(
+              value: _fleetSort,
+              items: [
+                for (final g in [
+                  'Ưu tiên xử lý',
+                  'Tên thiết bị',
+                  'Tên nhà',
+                  'Gần nhất',
+                  'Lâu nhất',
+                ])
+                  DropdownMenuItem(value: g, child: Text(g)),
+              ],
+              onChanged: (g) => _update(() {
+                _fleetSort = g!;
+                _devicePage = 0;
+              }),
+            ),
+            if (_house == null)
+              FilterChip(
+                label: const Text('Chưa gán nhà'),
+                avatar: Text('$unassigned'),
+                selected: _unassignedOnly,
+                onSelected: (value) => _update(() {
+                  _unassignedOnly = value;
+                  _devicePage = 0;
+                }),
+              ),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final group in [null, ..._DeviceHealth.values])
+              ChoiceChip(
+                label: Text(switch (group) {
+                  _DeviceHealth.fresh => 'Trực tuyến',
+                  _DeviceHealth.stale => 'Mất liên lạc',
+                  _DeviceHealth.missing => 'Chưa có mẫu',
+                  null => 'Tất cả trạng thái',
+                }),
+                selected: _healthFilter == group,
+                onSelected: (_) => _update(() {
+                  _healthFilter = group;
+                  _devicePage = 0;
+                }),
+              ),
           ],
         ),
         const SizedBox(height: 10),
         Text(
-          '${nodes.length} / ${all.length} ESP32 · ${_house == null ? 'Đã gửi dữ liệu trong 7 ngày qua' : 'Theo phạm vi nhà đang xem'} · Dữ liệu lúc ${_date(reference)}',
+          '${nodes.length} / ${all.length} ESP32 · Trực tuyến khi nhận bản tin trong 2 phút qua.',
           style: TextStyle(color: colors.onSurfaceVariant),
         ),
         const SizedBox(height: 10),
         if (nodes.isEmpty)
-          const _Panel(child: Text('Không có ESP32 phù hợp.'))
+          _EmptyState(
+            icon: Icons.developer_board_outlined,
+            message: all.isEmpty
+                ? 'Chưa ghi nhận ESP32 nào trong hệ thống.'
+                : 'Không có ESP32 phù hợp với bộ lọc.',
+            action: all.isEmpty
+                ? null
+                : TextButton.icon(
+                    onPressed: () => _update(() {
+                      reset();
+                    }),
+                    icon: const Icon(Icons.filter_alt_off_outlined, size: 18),
+                    label: const Text('Xóa bộ lọc ESP32'),
+                  ),
+          )
         else
           LayoutBuilder(
             builder: (context, size) {
               if (size.maxWidth >= 740) {
                 return _DataTable(
                   headers: const [
-                    'Mã ESP32',
+                    'Thiết bị / Nhà',
                     'Kết nối',
+                    'Cảm biến',
                     'Lần nhận cuối',
-                    'MQTT / 24h',
-                    'Nhiệt độ · Độ ẩm',
-                    '',
+                    'Thao tác',
                   ],
-                  widths: const [2.4, 1.8, 1.6, .9, 1.4, .5],
+                  widths: const [2.6, 1.55, 1.8, 1.45, 1.5],
                   rows: [
-                    for (final node in nodes)
+                    for (final node in visible)
                       [
-                        Text('${node['device_id']}'),
-                        status(node),
-                        Text(_date(node['last_seen'])),
-                        Text('${node['messages_today'] ?? 0}'),
-                        Text(climate(node)),
-                        IconButton(
-                          tooltip: 'Chi tiết ${node['device_id']}',
-                          onPressed: () => details(node),
-                          icon: const Icon(Icons.chevron_right),
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: Tooltip(
+                            message: 'Chi tiết ${node['device_id']}',
+                            child: TextButton(
+                              onPressed: () => details(node),
+                              child: identity(node),
+                            ),
+                          ),
                         ),
+                        status(node),
+                        channels(node),
+                        Text(_date(node['last_seen'])),
+                        actions(node),
                       ],
                   ],
                 );
@@ -355,14 +499,16 @@ extension _Operations on _AdminConsoleState {
               return _Panel(
                 child: Column(
                   children: [
-                    for (final node in nodes)
+                    for (final node in visible)
                       ListTile(
                         contentPadding: EdgeInsets.zero,
-                        leading: Icon(
-                          Icons.developer_board_outlined,
-                          color: colors.primary,
-                        ),
-                        title: Text('${node['device_id']}'),
+                        leading: size.maxWidth < 480
+                            ? null
+                            : Icon(
+                                Icons.developer_board_outlined,
+                                color: colors.primary,
+                              ),
+                        title: identity(node),
                         subtitle: Padding(
                           padding: const EdgeInsets.symmetric(vertical: 6),
                           child: Column(
@@ -370,13 +516,14 @@ extension _Operations on _AdminConsoleState {
                             children: [
                               status(node),
                               const SizedBox(height: 4),
+                              channels(node),
                               Text(
-                                '${_date(node['last_seen'])} · ${climate(node)}',
+                                'Lần cuối · ${_dateTime(node['last_seen'])}',
                               ),
+                              actions(node),
                             ],
                           ),
                         ),
-                        trailing: const Icon(Icons.chevron_right),
                         onTap: () => details(node),
                       ),
                   ],
@@ -384,118 +531,71 @@ extension _Operations on _AdminConsoleState {
               );
             },
           ),
+        if (lastPage > 0)
+          _pageControls(
+            '${page * pageSize + 1}–${page * pageSize + visible.length} / ${nodes.length} ESP32',
+            previous: page == 0
+                ? null
+                : () => _update(() => _devicePage = page - 1),
+            next: page == lastPage
+                ? null
+                : () => _update(() => _devicePage = page + 1),
+          ),
       ],
     );
   }
 
-  Widget _events(BuildContext context, _Json data) {
-    final reference = DateTime.tryParse('${data['generated_at']}');
-    final cutoff = _eventHours == 0
-        ? null
-        : reference?.subtract(Duration(hours: _eventHours));
-    final query = _eventSearch.text.trim().toLowerCase();
-    final events = _rows(data, 'events').where((event) {
-      if (_eventKind.isNotEmpty && event['kind'] != _eventKind) return false;
-      if (_alerts && (event['kind'] != 'safety' || event['state'] != true)) {
-        return false;
-      }
-      final date = DateTime.tryParse('${event['occurred_at']}');
-      if (cutoff != null && (date == null || date.isBefore(cutoff))) {
-        return false;
-      }
-      return _eventTitle(event).toLowerCase().contains(query) ||
-          '${event['device_id']}'.toLowerCase().contains(query);
-    }).toList();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const Text('Hiển thị tối đa 100 sự kiện gần nhất từ Supabase.'),
-        const SizedBox(height: 10),
-        TextField(
-          controller: _eventSearch,
-          decoration: const InputDecoration(
-            labelText: 'Tìm sự kiện hoặc mã ESP32',
-            prefixIcon: Icon(Icons.search),
-          ),
-          onChanged: (_) => _update(() => _eventLimit = 20),
+  void _openAccounts({String search = '', String filter = 'all'}) {
+    _accountSearch.text = search;
+    _accountQuery = search;
+    _accountFilter = filter;
+    _offset = 0;
+    _select(_Tab.accounts);
+  }
+
+  Future<void> _createForAccount(BuildContext context, String login) async {
+    _Json? result;
+    await _run(context, () async {
+      result = await _repo.homes();
+    }, refresh: false);
+    final directory = result;
+    if (!context.mounted || _tab != _Tab.accounts || directory == null) return;
+    if (directory['read_only'] == true) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Cập nhật SUPABASE_ADMIN.sql để quản lý nhà.'),
         ),
-        Align(
-          alignment: Alignment.centerLeft,
-          child: DropdownButton<int>(
-            value: _eventHours,
-            items: const [
-              DropdownMenuItem(value: 0, child: Text('Mọi thời điểm')),
-              DropdownMenuItem(value: 1, child: Text('1 giờ gần nhất')),
-              DropdownMenuItem(value: 24, child: Text('24 giờ gần nhất')),
-              DropdownMenuItem(value: 168, child: Text('7 ngày gần nhất')),
-            ],
-            onChanged: (value) => _update(() {
-              _eventHours = value ?? 0;
-              _eventLimit = 20;
-            }),
-          ),
-        ),
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final (kind, label) in [
-              ('', 'Tất cả'),
-              ('safety', 'An toàn'),
-              ('access', 'Ra vào'),
-              ('state', 'Thiết bị'),
-            ])
-              ChoiceChip(
-                label: Text(label),
-                selected: !_alerts && _eventKind == kind,
-                onSelected: (_) => _update(() {
-                  _eventKind = kind;
-                  _alerts = false;
-                  _eventLimit = 20;
-                }),
-              ),
-            FilterChip(
-              label: const Text('Chỉ cảnh báo'),
-              selected: _alerts,
-              onSelected: (value) => _update(() {
-                _alerts = value;
-                _eventKind = value ? 'safety' : '';
-                _eventLimit = 20;
-              }),
-            ),
-          ],
-        ),
-        const SizedBox(height: 8),
-        _Panel(
-          child: events.isEmpty
-              ? const Text('Không có sự kiện phù hợp.')
-              : Column(
-                  children: [
-                    for (final event in events.take(_eventLimit))
-                      _eventRow(context, event),
-                    if (events.length > _eventLimit)
-                      TextButton(
-                        onPressed: () => _update(() => _eventLimit += 20),
-                        child: const Text('Xem thêm'),
-                      ),
-                  ],
-                ),
-        ),
-      ],
+      );
+      return;
+    }
+    await _editHouse(
+      context,
+      _rows(directory, 'nodes'),
+      initialOwner: login,
+      guided: directory['profiles_ready'] == true,
     );
   }
 
   Widget _accounts(BuildContext context, _Json data) {
+    const pageSize = 20;
     final rows = _rows(data, 'rows');
     final total = (data['total'] as num?)?.toInt() ?? 0;
     final colors = Theme.of(context).colorScheme;
-    void search(String value) {
-      _accountQuery = value.trim();
-      _offset = 0;
-      _reload();
-    }
+    final counts = data['counts'] as _Json?;
+    final compact = MediaQuery.sizeOf(context).width < 520;
+    final filters = [
+      ('all', 'Tất cả'),
+      ('admin', 'Quản trị viên'),
+      ('user', 'Người dùng'),
+      ('unassigned', 'Chưa gán nhà'),
+      ('pending', 'Chưa xác nhận'),
+      if (counts?['banned'] != null) ('banned', 'Đã khóa'),
+    ];
+    void applyFilter(String filter) =>
+        _openAccounts(search: _accountSearch.text.trim(), filter: filter);
 
     Widget role(_Json account) => _Status(
-      label: account['is_admin'] == true ? 'Quản trị viên' : 'Thành viên',
+      label: account['is_admin'] == true ? 'Quản trị viên' : 'Người dùng',
       color: account['is_admin'] == true
           ? colors.primary
           : colors.onSurfaceVariant,
@@ -506,13 +606,117 @@ extension _Operations on _AdminConsoleState {
 
     Widget? action(_Json account) {
       if (account['is_self'] == true) return null;
-      return OutlinedButton(
-        onPressed:
-            _busy ||
-                (account['is_admin'] != true && account['confirmed'] != true)
-            ? null
-            : () => _changeRole(context, account),
-        child: Text(account['is_admin'] == true ? 'Thu hồi' : 'Cấp quyền'),
+      return _accountMenu(context, account);
+    }
+
+    String accountName(_Json account) =>
+        '${account['login']}${account['is_self'] == true ? ' · Bạn' : ''}';
+
+    Widget identity(_Json account) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(accountName(account), textAlign: TextAlign.start),
+        if (account['display_name'] case final String name when name.isNotEmpty)
+          Text(
+            name,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+          ),
+      ],
+    );
+
+    void details(_Json account) {
+      final homes = _rows(account, 'homes');
+      final login = account['login'] as String;
+      _details(
+        context,
+        accountName(account),
+        [
+          ('Mã tài khoản', '${account['id']}'),
+          if (account['banned'] is bool)
+            (
+              'Đăng nhập',
+              account['banned'] == true ? 'Đã khóa' : 'Không bị khóa',
+            ),
+          if (account['display_name'] case final String name)
+            ('Tên hiển thị', name),
+          (
+            'Quyền hệ thống',
+            account['is_admin'] == true ? 'Quản trị viên' : 'Người dùng',
+          ),
+          (
+            'Xác nhận tài khoản',
+            account['confirmed'] == true ? 'Đã xác nhận' : 'Chưa xác nhận',
+          ),
+          ('Ngày tạo tài khoản', _date(account['created_at'])),
+          ('Đăng nhập gần nhất', _date(account['last_sign_in_at'])),
+          (
+            'Nhà trong danh mục',
+            homes.isEmpty
+                ? 'Chưa được gán nhà'
+                : homes
+                      .map((home) {
+                        final role = home['is_owner'] == true
+                            ? 'Chủ nhà'
+                            : 'Thành viên';
+                        return 'Nhà của ${home['login']} · $role${home['locked'] == true ? ' · Đã khóa' : ''}';
+                      })
+                      .join('\n'),
+          ),
+        ],
+        links: [
+          if (account['banned'] is bool)
+            (
+              'Nhật ký tài khoản',
+              () => _openAudit(group: 'account', search: login),
+            ),
+          if (homes.isNotEmpty)
+            ('Tìm trong danh sách nhà', () => _openHouseDirectory(login)),
+          if (account['homes'] is List &&
+              login != account['id'] &&
+              !homes.any((home) => home['is_owner'] == true))
+            ('Tạo nhà cho tài khoản', () => _createForAccount(context, login)),
+          (
+            'Lịch sử phân quyền',
+            () => _openAudit(group: 'role', search: login),
+          ),
+        ],
+      );
+    }
+
+    String membership(_Json account) {
+      if (account['homes'] is! List) return '—';
+      final homes = _rows(account, 'homes');
+      if (homes.isEmpty) return 'Chưa tham gia nhà';
+      if (homes.length > 1) return '${homes.length} nhà';
+      final home = homes.single;
+      final house = home['name'] ?? 'Nhà của ${home['login']}';
+      final role = home['is_owner'] == true ? 'Chủ nhà' : 'Thành viên';
+      return '$house · $role';
+    }
+
+    Widget activation(_Json account) {
+      final locked = account['banned'] == true;
+      final confirmed = account['confirmed'] == true;
+      return _Status(
+        label: locked
+            ? 'Đã khóa'
+            : confirmed
+            ? 'Có thể đăng nhập'
+            : 'Chưa xác nhận',
+        color: locked
+            ? colors.error
+            : confirmed
+            ? adminSuccessColor(colors)
+            : adminWarningColor(colors),
+        icon: locked
+            ? Icons.lock_outline
+            : confirmed
+            ? Icons.check_circle_outline
+            : Icons.schedule,
       );
     }
 
@@ -520,58 +724,119 @@ extension _Operations on _AdminConsoleState {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Align(
-          alignment: Alignment.centerLeft,
-          child: SizedBox(
-            width: 360,
-            child: TextField(
-              controller: _accountSearch,
-              maxLength: 100,
-              decoration: InputDecoration(
-                labelText: 'Tên đăng nhập',
-                counterText: '',
-                suffixIcon: IconButton(
-                  tooltip: 'Tìm tài khoản',
-                  onPressed: () => search(_accountSearch.text),
-                  icon: const Icon(Icons.search),
-                ),
-              ),
-              onSubmitted: search,
-            ),
+          alignment: Alignment.centerRight,
+          child: FilledButton.icon(
+            onPressed: _busy ? null : () => _manage(context, 'create', null),
+            icon: const Icon(Icons.person_add_alt_1_outlined),
+            label: const Text('Thêm tài khoản'),
           ),
         ),
-        const SizedBox(height: 10),
-        Text(
-          '$total tài khoản${_accountQuery.isEmpty ? '' : ' · Kết quả cho “$_accountQuery”'}',
+        const SizedBox(height: 12),
+        _Panel(
+          child: Wrap(
+            spacing: 14,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              SizedBox(
+                width: 360,
+                child: _AdminSearch(
+                  controller: _accountSearch,
+                  label: compact
+                      ? 'Tên hoặc mã tài khoản'
+                      : counts == null
+                      ? 'Tên đăng nhập hoặc mã'
+                      : 'Tên hiển thị, đăng nhập hoặc mã',
+                  searchTooltip: 'Tìm tài khoản',
+                  onSearch: (value) => _openAccounts(
+                    search: value.trim(),
+                    filter: _accountFilter,
+                  ),
+                ),
+              ),
+              Text(
+                '$total tài khoản${_accountQuery.isEmpty ? '' : ' · “$_accountQuery”'}',
+              ),
+              if (_accountQuery.isNotEmpty || _accountFilter != 'all')
+                TextButton.icon(
+                  onPressed: _openAccounts,
+                  icon: const Icon(Icons.filter_alt_off_outlined, size: 18),
+                  label: const Text('Xóa bộ lọc tài khoản'),
+                ),
+              if (counts != null)
+                if (compact)
+                  DropdownButtonFormField<String>(
+                    key: ValueKey(_accountFilter),
+                    initialValue: _accountFilter,
+                    decoration: const InputDecoration(
+                      labelText: 'Nhóm tài khoản',
+                    ),
+                    isExpanded: true,
+                    items: [
+                      for (final (key, title) in filters)
+                        DropdownMenuItem(
+                          value: key,
+                          child: Text(
+                            '$title · ${counts[key] ?? 0}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (value) => applyFilter(value ?? 'all'),
+                  )
+                else
+                  SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        for (final (key, title) in filters)
+                          ChoiceChip(
+                            label: Text('$title · ${counts[key] ?? 0}'),
+                            selected: _accountFilter == key,
+                            onSelected: (_) => applyFilter(key),
+                          ),
+                      ],
+                    ),
+                  ),
+            ],
+          ),
         ),
-        const SizedBox(height: 10),
+        const SizedBox(height: 12),
         if (rows.isEmpty)
-          const _Panel(child: Text('Không tìm thấy tài khoản phù hợp.'))
+          _EmptyState(
+            icon: Icons.person_search_outlined,
+            message: _accountFilter == 'all' && _accountQuery.isEmpty
+                ? 'Chưa có tài khoản.'
+                : 'Không tìm thấy tài khoản phù hợp.',
+          )
         else
           LayoutBuilder(
             builder: (context, size) {
-              if (size.maxWidth >= 740) {
+              if (size.maxWidth >= 760) {
                 return _DataTable(
                   headers: const [
-                    'Tên đăng nhập',
-                    'Vai trò',
-                    'Kích hoạt',
-                    'Đăng nhập gần nhất',
+                    'Tài khoản',
+                    'Quyền hệ thống',
+                    'Trạng thái',
+                    'Nhà tham gia',
                     'Thao tác',
                   ],
-                  widths: const [2, 1.6, 1.15, 1.6, 1.25],
+                  widths: const [2, 1.6, 1.35, 2.2, .8],
                   rows: [
                     for (final account in rows)
                       [
-                        Text(
-                          '${account['login']}${account['is_self'] == true ? ' · Bạn' : ''}',
+                        Align(
+                          alignment: Alignment.centerLeft,
+                          child: TextButton(
+                            onPressed: () => details(account),
+                            child: identity(account),
+                          ),
                         ),
                         role(account),
-                        Text(
-                          account['confirmed'] == true
-                              ? 'Đã kích hoạt'
-                              : 'Chưa kích hoạt',
-                        ),
-                        Text(_date(account['last_sign_in_at'])),
+                        activation(account),
+                        Text(membership(account)),
                         Align(
                           alignment: Alignment.centerLeft,
                           child: action(account) ?? const Text('—'),
@@ -583,61 +848,46 @@ extension _Operations on _AdminConsoleState {
               return _Panel(
                 child: Column(
                   children: [
-                    for (final account in rows)
+                    for (final (index, account) in rows.indexed) ...[
+                      if (index > 0) const Divider(height: 12),
                       ListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: Text(
-                          '${account['login']}${account['is_self'] == true ? ' · Bạn' : ''}',
-                        ),
+                        title: identity(account),
+                        onTap: () => details(account),
                         subtitle: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             const SizedBox(height: 4),
                             role(account),
-                            if (account['confirmed'] != true)
-                              const Text('Chưa kích hoạt'),
-                            Text(
-                              'Đăng nhập ${_date(account['last_sign_in_at'])}',
-                            ),
+                            activation(account),
+                            Text(membership(account)),
                           ],
                         ),
                         trailing: action(account),
                       ),
+                    ],
                   ],
                 ),
               );
             },
           ),
-        if (_offset > 0 || total > 20)
-          OverflowBar(
-            alignment: MainAxisAlignment.end,
-            children: [
-              Text(
-                rows.isEmpty
-                    ? '0 / $total'
-                    : '${_offset + 1}–${_offset + rows.length} / $total',
-              ),
-              IconButton(
-                tooltip: 'Trang trước',
-                onPressed: _offset == 0
-                    ? null
-                    : () {
-                        _offset -= 20;
-                        _reload();
-                      },
-                icon: const Icon(Icons.chevron_left),
-              ),
-              IconButton(
-                tooltip: 'Trang sau',
-                onPressed: _offset + 20 >= total
-                    ? null
-                    : () {
-                        _offset += 20;
-                        _reload();
-                      },
-                icon: const Icon(Icons.chevron_right),
-              ),
-            ],
+        if (_offset > 0 || total > pageSize)
+          _pageControls(
+            rows.isEmpty
+                ? '0 / $total'
+                : '${_offset + 1}–${_offset + rows.length} / $total',
+            previous: _offset == 0
+                ? null
+                : () {
+                    _offset -= pageSize;
+                    _select(_Tab.accounts);
+                  },
+            next: _offset + pageSize >= total
+                ? null
+                : () {
+                    _offset += pageSize;
+                    _select(_Tab.accounts);
+                  },
           ),
       ],
     );
@@ -665,79 +915,64 @@ extension _Operations on _AdminConsoleState {
 
   Widget _eventRow(BuildContext context, _Json event) {
     final colors = Theme.of(context).colorScheme;
-    final alert = event['kind'] == 'safety' && event['state'] == true;
+    final compact = MediaQuery.sizeOf(context).width < 480;
+    final alert =
+        (event['kind'] == 'safety' && event['state'] == true) ||
+        event['action'] == 'security_alarm';
     final icon = switch (event['kind']) {
-      'safety' => Icons.shield_outlined,
+      'safety' =>
+        event['entity'] == 'fire'
+            ? Icons.local_fire_department_outlined
+            : Icons.gas_meter_outlined,
       'access' => Icons.door_front_door_outlined,
-      _ => Icons.toggle_on_outlined,
+      _ => _deviceIcon(event['entity']),
     };
     return ListTile(
       contentPadding: EdgeInsets.zero,
-      leading: Icon(icon, color: alert ? colors.error : colors.primary),
-      title: Text(_eventTitle(event)),
-      subtitle: Text('${event['device_id']} · ${_date(event['occurred_at'])}'),
-      trailing: const Icon(Icons.chevron_right),
-      onTap: () => _details(context, _eventTitle(event), [
-        ('ESP32', '${event['device_id']}'),
-        ('Ghi nhận lúc', _date(event['occurred_at'])),
-        if (event['value'] != null) ('Giá trị', '${event['value']}'),
-      ]),
-    );
-  }
-
-  Widget _audit(BuildContext context, _Json data) {
-    final changes = _rows(data, 'audit');
-    final query = _auditSearch.text.trim().toLowerCase();
-    final matching = changes
-        .where(
-          (row) =>
-              '${row['actor']} ${row['target']}'.toLowerCase().contains(query),
-        )
-        .toList();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TextField(
-          controller: _auditSearch,
-          decoration: const InputDecoration(
-            labelText: 'Tìm người thực hiện hoặc tài khoản',
-            prefixIcon: Icon(Icons.search),
-          ),
-          onChanged: (_) => _update(() {}),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          '${matching.length} / ${changes.length} mục · Tối đa 50 thay đổi mới nhất',
-        ),
-        const SizedBox(height: 10),
-        _Panel(
-          child: matching.isEmpty
-              ? Text(
-                  changes.isEmpty
-                      ? 'Chưa có thay đổi quyền được ghi nhận.'
-                      : 'Không có thay đổi phù hợp.',
-                )
-              : Column(
-                  children: [
-                    for (final change in matching)
-                      ListTile(
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(
-                          change['is_admin'] == true
-                              ? Icons.person_add_alt
-                              : Icons.person_remove_outlined,
-                        ),
-                        title: Text(
-                          '${change['is_admin'] == true ? 'Cấp quyền' : 'Thu hồi'} · ${change['target']}',
-                        ),
-                        subtitle: Text(
-                          '${change['actor']} · ${_date(change['changed_at'])}',
-                        ),
-                      ),
-                  ],
-                ),
-        ),
-      ],
+      leading: _IconTile(
+        icon: icon,
+        color: alert
+            ? colors.error
+            : event['kind'] == 'state'
+            ? HomePalette.device('${event['entity']}', light: !_dark)
+            : colors.primary,
+      ),
+      title: Text(
+        _eventTitle(event),
+        style: Theme.of(context).textTheme.titleSmall,
+      ),
+      subtitle: Text(
+        '${event['device_id']}${compact ? '\n' : ' · '}${_dateTime(event['occurred_at'])}',
+        style: Theme.of(
+          context,
+        ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+      ),
+      trailing: compact ? null : const Icon(Icons.chevron_right),
+      onTap: () => _details(
+        context,
+        _eventTitle(event),
+        [
+          ('ESP32', '${event['device_id']}'),
+          ('Ghi nhận lúc', _dateTime(event['occurred_at'])),
+          if (event['id'] != null) ('Mã bản ghi', '${event['id']}'),
+          if (event['value'] != null) ('Giá trị ADC', '${event['value']}'),
+          if (event['threshold'] != null)
+            ('Ngưỡng ADC', '${event['threshold']}'),
+          if (event['source'] case 'app' || 'rfid' || 'auto')
+            (
+              'Nguồn',
+              switch (event['source']) {
+                'app' => 'Ứng dụng',
+                'rfid' => 'Thẻ RFID',
+                _ => 'Tự động',
+              },
+            ),
+        ],
+        links: [
+          if (event['device_id'] case final String id)
+            ('Lịch sử ESP32', () => _showEvents(deviceId: id)),
+        ],
+      ),
     );
   }
 }
@@ -748,16 +983,16 @@ String _entity(Object? value) => switch (value) {
   'fan' => 'Quạt',
   'door' => 'Cửa chính',
   'fire' => 'Cảm biến lửa',
-  'gas' => 'Cảm biến khí ga',
+  'gas' => 'Cảm biến khí gas',
   _ => 'Thiết bị',
 };
 
 String _eventTitle(_Json event) {
   final action = switch (event['kind']) {
-    'safety' => event['state'] == true ? 'Phát hiện nguy hiểm' : 'Bình thường',
+    'safety' => event['state'] == true ? 'Có cảnh báo' : 'Không báo',
     'access' => switch (event['action']) {
-      'opened' => 'Đã mở',
-      'closed' => 'Đã đóng',
+      'opened' => 'Lệnh mở cửa',
+      'closed' => 'Lệnh đóng cửa',
       'denied' => 'Từ chối truy cập',
       'registered' => 'Đã thêm thẻ RFID',
       'deleted' => 'Đã xóa thẻ RFID',
@@ -768,7 +1003,7 @@ String _eventTitle(_Json event) {
       _ => 'Sự kiện ra vào',
     },
     _ when event['state'] == null => 'Chưa rõ trạng thái',
-    _ when event['entity'] == 'door' => event['state'] == true ? 'Mở' : 'Đóng',
+    _ when event['entity'] == 'door' => event['state'] == true ? 'Lệnh mở' : 'Lệnh đóng',
     _ => event['state'] == true ? 'Bật' : 'Tắt',
   };
   return '${_entity(event['entity'])} · $action';
@@ -777,207 +1012,60 @@ String _eventTitle(_Json event) {
 void _details(
   BuildContext context,
   String title,
-  List<(String, String)> fields,
-) {
+  List<(String, String)> fields, {
+  List<(String, VoidCallback)> links = const [],
+}) {
   showDialog<void>(
     context: context,
-    builder: (dialog) => AlertDialog(
-      title: Text(title),
-      content: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (final (label, value) in fields)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: SelectableText('$label\n$value'),
-              ),
-          ],
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(dialog),
-          child: const Text('Đóng'),
-        ),
-      ],
-    ),
-  );
-}
-
-class _Traffic extends StatefulWidget {
-  const _Traffic({required this.buckets});
-  final List<_Json> buckets;
-
-  @override
-  State<_Traffic> createState() => _TrafficState();
-}
-
-class _TrafficState extends State<_Traffic> {
-  bool _alerts = false;
-  int? _selected;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final accent = _alerts
-        ? adminWarningColor(theme.colorScheme)
-        : theme.colorScheme.primary;
-    final unit = _alerts ? 'cảnh báo' : 'bản tin';
-    final values = [
-      for (final bucket in widget.buckets)
-        (bucket[_alerts ? 'alerts' : 'messages'] as num?)?.toInt() ?? 0,
-    ];
-    final max = values.fold(0, (max, value) => value > max ? value : max);
-    final ceiling = max == 0 ? 2 : ((max + 1) ~/ 2) * 2;
-    final axisColor = theme.colorScheme.outlineVariant;
-    final axisStyle = theme.textTheme.labelSmall?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
-    final selected = _selected;
-    return _Panel(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('Lưu lượng và cảnh báo', style: theme.textTheme.titleLarge),
-          Text(
-            'Giờ hiện tại và 23 khung giờ trước',
-            style: TextStyle(color: theme.colorScheme.onSurfaceVariant),
-          ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 8,
-            children: [
-              for (final (alerts, label) in [
-                (false, 'MQTT'),
-                (true, 'Cảnh báo'),
-              ])
-                ChoiceChip(
-                  label: Text(label),
-                  selected: _alerts == alerts,
-                  onSelected: (_) => setState(() {
-                    _alerts = alerts;
-                    _selected = null;
-                  }),
-                ),
-            ],
-          ),
-          if (values.isEmpty)
-            const Text('Chưa có dữ liệu theo giờ.')
-          else ...[
-            Text(
-              selected == null || selected >= values.length
-                  ? 'Tổng ${values.fold(0, (sum, value) => sum + value)} $unit'
-                  : '${_date(widget.buckets[selected]['bucket'])} · ${values[selected]} $unit',
-              style: TextStyle(color: accent, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 8),
-            SizedBox(
-              height: 138,
-              child: Row(
-                children: [
-                  SizedBox(
-                    width: 42,
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.start,
+    builder: (dialog) {
+      final theme = Theme.of(dialog);
+      return AlertDialog(
+        title: Text(title),
+        content: SizedBox(
+          width: 440,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (index, (label, value)) in fields.indexed) ...[
+                  if (index > 0) const Divider(height: 19),
+                  SelectableText.rich(
+                    TextSpan(
                       children: [
-                        for (final tick in [ceiling, ceiling ~/ 2, 0])
-                          Text(
-                            '$tick',
-                            style: axisStyle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                        TextSpan(
+                          text: '$label\n',
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
                           ),
-                      ],
-                    ),
-                  ),
-                  Expanded(
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Column(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            for (var i = 0; i < 3; i++)
-                              Divider(height: 1, color: axisColor),
-                          ],
                         ),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            for (var i = 0; i < values.length; i++)
-                              Expanded(
-                                child: Tooltip(
-                                  message:
-                                      '${_date(widget.buckets[i]['bucket'])} · ${values[i]} $unit',
-                                  child: InkWell(
-                                    onTap: () => setState(
-                                      () =>
-                                          _selected = selected == i ? null : i,
-                                    ),
-                                    child: Align(
-                                      alignment: Alignment.bottomCenter,
-                                      child: FractionallySizedBox(
-                                        widthFactor: .68,
-                                        heightFactor: values[i] == 0
-                                            ? .01
-                                            : values[i] / ceiling,
-                                        child: DecoratedBox(
-                                          decoration: BoxDecoration(
-                                            color: accent.withValues(
-                                              alpha:
-                                                  selected == null ||
-                                                      selected == i
-                                                  ? 1
-                                                  : .4,
-                                            ),
-                                            borderRadius:
-                                                const BorderRadius.vertical(
-                                                  top: Radius.circular(3),
-                                                ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                          ],
+                        TextSpan(
+                          text: value,
+                          style: theme.textTheme.bodyMedium,
                         ),
                       ],
                     ),
                   ),
                 ],
-              ),
+              ],
             ),
-            Padding(
-              padding: const EdgeInsets.only(left: 42, top: 6),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  for (final index in {
-                    0,
-                    widget.buckets.length ~/ 2,
-                    widget.buckets.length - 1,
-                  })
-                    Text(
-                      _hourLabel(widget.buckets[index]['bucket']),
-                      style: axisStyle,
-                    ),
-                ],
-              ),
+          ),
+        ),
+        actions: [
+          for (final (label, open) in links)
+            TextButton(
+              onPressed: () {
+                Navigator.pop(dialog);
+                open();
+              },
+              child: Text(label),
             ),
-          ],
+          TextButton(
+            onPressed: () => Navigator.pop(dialog),
+            child: const Text('Đóng'),
+          ),
         ],
-      ),
-    );
-  }
-
-  String _hourLabel(Object? timestamp) {
-    final date = DateTime.tryParse('$timestamp')?.toLocal();
-    if (date == null) return '—';
-    return '${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
-  }
+      );
+    },
+  );
 }

@@ -198,13 +198,15 @@ class _AuthPageState extends State<AuthPage> {
                                         ),
                                         validator: (value) {
                                           final username = value?.trim() ?? '';
-                                          if (username.isEmpty)
+                                          if (username.isEmpty) {
                                             return 'Nhập tên đăng nhập.';
+                                          }
                                           if (!_registering &&
                                               RegExp(
                                                 r'^[^\s@]+@[^\s@]+\.[^\s@]+$',
-                                              ).hasMatch(username))
+                                              ).hasMatch(username)) {
                                             return null;
+                                          }
                                           return RegExp(
                                                 r'^[a-zA-Z0-9_]{3,32}$',
                                               ).hasMatch(username)
@@ -249,10 +251,13 @@ class _AuthPageState extends State<AuthPage> {
                                           ),
                                         ),
                                         validator: (value) {
-                                          if (value == null || value.isEmpty)
+                                          if (value == null || value.isEmpty) {
                                             return 'Nhập mật khẩu.';
-                                          if (_registering && value.length < 6)
+                                          }
+                                          if (_registering &&
+                                              value.length < 6) {
                                             return 'Dùng ít nhất 6 ký tự.';
+                                          }
                                           return null;
                                         },
                                       ),

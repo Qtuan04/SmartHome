@@ -39,7 +39,7 @@ Build thành công chỉ xác nhận mã biên dịch được. Cần ghi video 
 |---|---|
 | Đèn phòng và đèn sân | Bật/tắt đúng đầu ra; trạng thái app/web khớp; chế độ lux không nhấp nháy ở ngưỡng |
 | Quạt | Khởi động và duy trì quay ở cả Nhẹ/Vừa/Mạnh; ghi nguồn cấp và tốc độ PWM |
-| Hẹn giờ | Đèn/quạt bật và tắt đúng thứ tự, kể cả qua nửa đêm và khi đóng app; đo độ trễ thực tế |
+| Hẹn giờ | Đèn/quạt bật và tắt đúng thứ tự, kể cả qua nửa đêm và khi đóng ứng dụng; đo độ trễ thực tế |
 | RFID | Thẻ đã đăng ký mở cửa; thẻ lạ bị từ chối; ba lần thẻ lạ gây còi; thêm/đổi tên/xóa và khởi động lại vẫn đúng |
 | Servo | Đóng/mở và tự đóng theo thời gian đã chọn; không coi trạng thái servo là bằng chứng cửa đã khóa cơ khí |
 | Gas và lửa | Đo mẫu bình thường, mẫu kích thích và lúc hồi phục; đối chiếu còi, app và Telegram; báo rõ ngưỡng ADC, không gọi là ppm đã hiệu chuẩn |
@@ -47,7 +47,7 @@ Build thành công chỉ xác nhận mã biên dịch được. Cần ghi video 
 | LCD/DHT/BH1750 | Có dữ liệu thật, lỗi cảm biến hiện rõ; không trình bày số cũ là số hiện tại |
 | Mất mạng | Ngắt kết nối rồi phục hồi: còi cục bộ vẫn làm việc; MQTT kết nối lại; ghi nhận phần dữ liệu không thu được |
 | Lịch sử | Đóng app, thao tác thiết bị bằng nguồn hợp lệ, mở lại; dữ liệu lên Supabase và tổng khớp biểu đồ |
-| AI | Hỏi trạng thái/lịch sử; điều khiển đèn/quạt; lệnh cửa hoặc câu mơ hồ không được tự thực hiện |
+| AI | Hỏi trạng thái/lịch sử; điều khiển đèn/quạt; kiểm tra lệnh servo cửa theo quyền của từng luồng, câu phủ định và yêu cầu thiếu thông tin |
 
 Mỗi ca nên ghi số lần thử, số lần thành công, thời gian phản hồi và điều kiện mạng/nguồn. Cần xác nhận yêu cầu cụ thể với giảng viên hướng dẫn.
 

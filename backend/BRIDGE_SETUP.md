@@ -1,6 +1,6 @@
-﻿# Bộ thu nền Nhà Tuấn
+﻿# Bộ thu nền IoTHome
 
-Bộ thu MQTT chạy trong cùng backend với Gemini, độc lập với Flutter. Nó nhận dữ liệu của đúng `BRIDGE_DEVICE_ID`, ghi Supabase và gửi Telegram khi có gas/lửa. App đóng vẫn hoạt động nếu máy tính chạy bộ thu còn bật, không ngủ và có Internet.
+Bộ thu MQTT chạy trong cùng backend với trợ lý IoTHome, độc lập với Flutter. Nó nhận dữ liệu của đúng `BRIDGE_DEVICE_ID`, ghi Supabase và gửi Telegram khi có gas/lửa. App đóng vẫn hoạt động nếu máy tính chạy bộ thu còn bật, không ngủ và có Internet.
 
 ## Trên máy hiện tại
 
@@ -36,7 +36,7 @@ Log tại `backend/data/service.log`. Các file trong `backend/data/queue` là d
 
 Bộ thu tạo UUID và ghi bản tin ra đĩa trước khi gửi. RPC ghi MQTT + DHT trong cùng giao dịch; trigger hiện có tạo lịch sử thiết bị/an toàn/ra vào. UUID có unique index nên gửi lại cùng bản tin sau lỗi mạng không nhân đôi. Thời điểm lưu theo lúc bộ thu nhận bản tin, không phải lúc hết lỗi Supabase. Các bản tin trạng thái định kỳ khác nhau vẫn được giữ để tính thời gian hoạt động.
 
-Bản tin retained khi vừa subscribe được bỏ qua để tránh ghi một trạng thái cũ thành thời điểm mới. Bộ thu chỉ subscribe telemetry, không gửi lệnh điều khiển đến ESP32. Gas/lửa gửi một thông báo mỗi đợt phát hiện, ghi trạng thái đợt cảnh báo ra đĩa để không báo lặp khi restart. Nếu Telegram nhận được tin nhưng mạng đứt trước khi xác nhận về bộ thu, lần thử lại vẫn có thể trùng; Telegram không cung cấp khóa chống trùng cho sendMessage.
+Bản tin retained khi vừa subscribe được bỏ qua để tránh ghi một trạng thái cũ thành thời điểm mới. Luồng thu nhận chỉ lưu dữ liệu cảm biến và trạng thái. Trợ lý có thể dùng cùng kết nối MQTT để gửi lệnh và chờ ESP32 phản hồi. Gas/lửa gửi một thông báo mỗi đợt phát hiện, ghi trạng thái đợt cảnh báo ra đĩa để không báo lặp khi restart. Nếu Telegram nhận được tin nhưng mạng đứt trước khi xác nhận về bộ thu, lần thử lại vẫn có thể trùng; Telegram không cung cấp khóa chống trùng cho sendMessage.
 
 ## Giới hạn
 

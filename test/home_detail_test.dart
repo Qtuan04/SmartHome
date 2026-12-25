@@ -221,7 +221,7 @@ void main() {
     home.stateReceived['fire'] = DateTime.now();
     home.notifyListeners();
     await tester.pumpAndSettle();
-    expect(find.text('Bình thường'), findsOneWidget);
+    expect(find.text('Không báo'), findsOneWidget);
     await tester.runAsync(() async {
       final image = await (previewKey.currentContext!.findRenderObject()
               as RenderRepaintBoundary)
@@ -515,7 +515,7 @@ void main() {
     home.ingest('esp32/door/event', event);
     home.ingest('esp32/door/event', event);
     expect(home.events.length, 1);
-    expect(home.events.single.title, 'Cửa đã mở · Tuấn · Thẻ RFID');
+    expect(home.events.single.title, 'Lệnh mở cửa · Tuấn · Thẻ RFID');
     await home.savePreferences();
     final restored = SmartHome(start: false);
     await restored.restorePreferences();

@@ -33,7 +33,7 @@ class _ResponsiveHomeShellState extends State<ResponsiveHomeShell> {
     final colors = Theme.of(context).colorScheme;
     if (widget.selected == 0) {
       return Wrap(spacing: 12, runSpacing: 4, children: [
-        Text(widget.online ? '● Online' : '● Offline',
+        Text(widget.online ? '● Trực tuyến' : '● Ngoại tuyến',
             style: TextStyle(
                 fontSize: 12,
                 color:
@@ -150,7 +150,7 @@ class _ResponsiveHomeShellState extends State<ResponsiveHomeShell> {
                             if (extended) ...[
                               const SizedBox(width: 12),
                               const Expanded(
-                                  child: Text('SMART HOME',
+                                  child: Text('Smart Home',
                                       style: TextStyle(
                                           fontSize: 14,
                                           fontWeight: FontWeight.w800,

@@ -1,8 +1,22 @@
+import { normalizeVietnamese } from './home-intents.mjs';
+
 const searchPrefix = /^(?:hãy\s+)?(?:(?:tìm(?:\s+kiếm)?|tra\s+cứu)(?:\s+trên)?\s+(?:web|google|internet|wikipedia)|(?:tìm\s+kiếm|tra\s+cứu))(?=$|[\s:])/iu;
 
 export function getWebQuery(message) {
   const text = message.trim();
-  return searchPrefix.test(text) ? text.replace(searchPrefix, '').replace(/^[\s:]+/, '').trim() : null;
+  if (searchPrefix.test(text)) return text.replace(searchPrefix, '').replace(/^[\s:]+/, '').trim();
+  const normalized = normalizeVietnamese(text);
+  // Keep device questions and commands on the local path.
+  if (/\b(?:nha|iothome|esp32|quat|den|cua|cam bien|khi gas|lich su)\b/.test(normalized)) return null;
+  if (/^(?:co |cho (?:toi|minh) xem )?(?:tin tuc|tin moi|tin moi nhat|thong tin moi|thong tin cap nhat|cap nhat moi)\b/.test(normalized)) {
+    const words = text.split(/\s+/);
+    const topic = words.findIndex(word => /^(về|của)$/i.test(word));
+    if (topic >= 0) {
+      const query = words.slice(topic + 1).join(' ').replace(/[?!.]+$/, '').replace(/\s+không$/iu, '').trim();
+      if (query && !/^(?:chủ đề này|cái đó|nó)$/i.test(query)) return query;
+    }
+  }
+  return null;
 }
 
 function plain(text) {

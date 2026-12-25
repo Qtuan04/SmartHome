@@ -7,40 +7,51 @@ import 'dart:async';
 import '../devices/home_detail_page.dart';
 import '../activity/activity_panel.dart';
 import '../security/fire_alarm_screen.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/services/smart_home_service.dart';
+import '../../core/widgets/home_palette.dart';
 
-const bg = Color(0xFF0B0F14),
-    card = Color(0xFF131A22),
-    border = Color(0xFF24303D),
-    accent = Color(0xFF2DD4BF),
-    muted = Color(0xFFA3AFBD),
+const bg = HomePalette.background,
+    card = HomePalette.surface,
+    border = HomePalette.border,
+    accent = HomePalette.accent,
+    muted = HomePalette.muted,
     purple = Color(0xFFA78BFA);
 
 class SmartHomeScreen extends StatefulWidget {
   const SmartHomeScreen({
     super.key,
     this.controller,
+    this.assignedDevice,
+    this.storageOwner,
+    this.chooseHome,
     this.accountName,
     this.onSignOut,
+    this.accountPage,
   });
   final SmartHome? controller;
+  final String? assignedDevice;
+  final String? storageOwner;
+  final VoidCallback? chooseHome;
   final String? accountName;
   final Future<void> Function()? onSignOut;
+  final WidgetBuilder? accountPage;
   @override
   State<SmartHomeScreen> createState() => _SmartHomeScreenState();
 }
 
 class _SmartHomeScreenState extends State<SmartHomeScreen> {
-  late final SmartHome home = widget.controller ?? SmartHome();
+  late final SmartHome home = widget.controller ?? SmartHome(
+    assignedDevice: widget.assignedDevice, storageOwner: widget.storageOwner);
   bool get lightTheme =>
       home.themeMode == ThemeMode.light ||
       (home.themeMode == ThemeMode.system &&
           MediaQuery.platformBrightnessOf(context) == Brightness.light);
   Color get bg =>
-      lightTheme ? const Color(0xFFF1F5F9) : const Color(0xFF0B0F14);
-  Color get card => lightTheme ? Colors.white : const Color(0xFF131A22);
+      lightTheme ? HomePalette.lightBackground : HomePalette.background;
+  Color get card => lightTheme ? Colors.white : HomePalette.surface;
   int tab = 0;
   OverlayEntry? fireOverlay;
   DateTime clockTime = DateTime.now();
@@ -132,23 +143,27 @@ class _SmartHomeScreenState extends State<SmartHomeScreen> {
               onSelected: (index) => setState(() => tab = index),
               title: ['Smart Home', 'Tự động', 'Hoạt động', 'Cài đặt'][tab],
               subtitle: tab == 0
-                  ? '${home.online ? '● Online' : '● Offline'}   ◷ ${clockTime.hour.toString().padLeft(2, '0')}:${clockTime.minute.toString().padLeft(2, '0')}'
+                  ? '${home.online ? '● Trực tuyến' : '● Ngoại tuyến'}   ◷ ${clockTime.hour.toString().padLeft(2, '0')}:${clockTime.minute.toString().padLeft(2, '0')}'
                   : [
                       '',
                       'Quy tắc và lịch của nhà bạn',
                       'Dữ liệu và sự kiện từ thiết bị',
-                      'Quản lý ngôi nhà của bạn'
+                      'Tài khoản và tùy chọn ngôi nhà'
                     ][tab],
               online: home.online,
               actions: [
-                if (MediaQuery.sizeOf(context).width >= 1100)
+                if (widget.chooseHome != null)
+                  IconButton(tooltip: 'Nhà và thiết bị', icon: const Icon(Icons.home_work_outlined),
+                    onPressed: widget.chooseHome),
+                if ((!kIsWeb || home.bridgeMatches) &&
+                    MediaQuery.sizeOf(context).width >= 1100)
                   FilledButton.tonalIcon(
                       onPressed: () => Navigator.of(context).push(
                           MaterialPageRoute(
                               builder: (_) => HomeAiPage(home: home))),
                       icon: const Icon(Icons.auto_awesome, size: 18),
                       label: const Text('Trợ lý AI'))
-                else
+                else if (!kIsWeb || home.bridgeMatches)
                   IconButton(
                       tooltip: 'Trợ lý AI',
                       onPressed: () => Navigator.of(context).push(
@@ -221,7 +236,7 @@ class _SmartHomeScreenState extends State<SmartHomeScreen> {
                     color: alarm ? const Color(0xFFF87171) : accent,
                     size: 24),
                 const SizedBox(width: 8),
-                const Text('An ninh',
+                const Text('Giám sát',
                     style:
                         TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
               ]),
@@ -233,7 +248,7 @@ class _SmartHomeScreenState extends State<SmartHomeScreen> {
                         ? 'Cảnh báo'
                         : home.fresh('esp32/mqsensor/data') &&
                                 home.fresh('esp32/flamesensor/data')
-                            ? 'An toàn'
+                            ? 'Không báo'
                             : 'Đang kiểm tra',
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -247,7 +262,7 @@ class _SmartHomeScreenState extends State<SmartHomeScreen> {
                             : accent),
               ),
               const SizedBox(height: 4),
-              Text('Giám sát gas & lửa',
+              Text('Khí gas, lửa và cửa',
                   style: TextStyle(
                       fontSize: 10,
                       color: lightTheme ? const Color(0xFF64748B) : muted)),
@@ -333,7 +348,7 @@ class _SmartHomeScreenState extends State<SmartHomeScreen> {
                     c.maxWidth,
                     Icons.lock_outline,
                     'Cửa chính',
-                    state('door_open', 'Đang mở', 'Đã đóng'),
+                    state('door_open', 'Lệnh mở', 'Lệnh đóng'),
                     'door_open',
                     () => details('door')),
               ])),
@@ -384,13 +399,7 @@ class _SmartHomeScreenState extends State<SmartHomeScreen> {
       ]);
   Widget deviceTile(double width, IconData icon, String title, String sub,
       String key, VoidCallback tap) {
-    final deviceColor = switch (key) {
-      'light' => lightTheme ? const Color(0xFFD97706) : const Color(0xFFFBBF24),
-      'fan' => lightTheme ? const Color(0xFF0284C7) : const Color(0xFF38BDF8),
-      'porch_light' =>
-        lightTheme ? const Color(0xFFEA580C) : const Color(0xFFFB923C),
-      _ => lightTheme ? const Color(0xFF7C3AED) : const Color(0xFFA78BFA),
-    };
+    final deviceColor = HomePalette.device(key, light: lightTheme);
     final active = home.enabled(key);
     final extra = ['porch_light', 'door_open'].contains(key);
     final controlled = key == 'light' || key == 'fan' || extra;
@@ -481,7 +490,7 @@ class _SmartHomeScreenState extends State<SmartHomeScreen> {
                                     !home.stateFresh(key)
                                         ? '—'
                                         : key == 'door_open'
-                                            ? (active ? 'Mở' : 'Đóng')
+                                            ? (active ? 'Lệnh mở' : 'Lệnh đóng')
                                             : active
                                                 ? 'Bật'
                                                 : 'Tắt',
@@ -583,7 +592,7 @@ class _SmartHomeScreenState extends State<SmartHomeScreen> {
     final status = detected
         ? (safetyFresh ? 'Đang cảnh báo' : 'Cần kiểm tra')
         : safetyFresh
-            ? 'Bình thường'
+            ? 'Không báo'
             : 'Chờ dữ liệu';
     Widget scene(String name, IconData icon, Color color,
         {bool compact = false}) {
@@ -834,7 +843,7 @@ class _SmartHomeScreenState extends State<SmartHomeScreen> {
                                   ? 'Telegram bật trên bộ thu nền'
                                   : 'Telegram đang tắt'
                           : home.telegramEnabled
-                              ? 'Telegram đang bật · cần giữ app/web mở'
+                              ? 'Telegram đang bật · cần mở ứng dụng'
                               : 'Telegram đang tắt trong Cài đặt',
                       style: const TextStyle(
                           color: muted, fontSize: 12, height: 1.5)))
@@ -874,7 +883,25 @@ class _SmartHomeScreenState extends State<SmartHomeScreen> {
 
   List<Widget> activity() => [ActivityPanel(home: home)];
   List<Widget> account() => [
-    if (widget.onSignOut != null)
+    if (widget.accountPage case final page?)
+      Card(
+        margin: const EdgeInsets.only(bottom: 16),
+        child: Builder(
+          builder: (context) => ListTile(
+            leading: const Icon(Icons.account_circle_outlined),
+            title: const Text('Tài khoản'),
+            subtitle: Text(widget.accountName ?? 'Hồ sơ và bảo mật'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () {
+              final theme = Theme.of(context);
+              Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => Theme(data: theme, child: Builder(builder: page)),
+              ));
+            },
+          ),
+        ),
+      )
+    else if (widget.onSignOut != null)
       ListTile(
         leading: const Icon(Icons.account_circle_outlined),
         title: const Text('Tài khoản'),

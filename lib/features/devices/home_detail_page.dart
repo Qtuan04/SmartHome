@@ -83,7 +83,7 @@ class _HomeDetailPageState extends State<HomeDetailPage> {
                                             widget.kind != 'settings' &&
                                             widget.kind != 'notifications')
                                           panel(const Text(
-                                              'Thiết bị đang Offline. Các điều khiển tạm khóa.')),
+                                              'Chưa có dữ liệu mới từ ESP32. Tạm dừng điều khiển.')),
                                         if (home.pending.isNotEmpty)
                                           const LinearProgressIndicator(
                                               color: _accent),
@@ -299,7 +299,7 @@ class _HomeDetailPageState extends State<HomeDetailPage> {
         const Padding(
           padding: EdgeInsets.fromLTRB(4, 0, 4, 16),
           child: Text(
-              'Hẹn một lần, không lặp hằng ngày. Vẫn chạy khi đóng app; mất điện hoặc khởi động lại ESP32 sẽ hủy hẹn.',
+              'Hẹn một lần, không lặp hằng ngày. Lịch vẫn chạy khi đóng ứng dụng và bị hủy khi ESP32 mất nguồn hoặc khởi động lại.',
               style: TextStyle(fontSize: 12, color: Colors.grey)),
         ),
         if (home.online && !timersReady)
@@ -406,8 +406,8 @@ class _HomeDetailPageState extends State<HomeDetailPage> {
             !fresh
                 ? 'Chưa có dữ liệu'
                 : open
-                    ? 'Đang mở'
-                    : 'Đang đóng',
+                    ? 'Lệnh mở cửa'
+                    : 'Lệnh đóng cửa',
             style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
         Text(held ? 'Đang giữ cửa mở' : doorCloseStatus(),
@@ -493,7 +493,7 @@ class _HomeDetailPageState extends State<HomeDetailPage> {
                     ? () => send({'door_alarm_clear': true})
                     : null),
           const Text(
-              'Còi dùng chung với gas và lửa; cảnh báo gas/lửa luôn được ưu tiên.',
+              'Còi ưu tiên cảnh báo khí gas và lửa trước cảnh báo cửa.',
               style: TextStyle(fontSize: 11, color: Colors.grey)),
         ])),
       label('Thẻ RFID · ${cards.length}/8'),

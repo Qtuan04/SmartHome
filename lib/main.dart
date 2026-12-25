@@ -3,7 +3,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'features/admin/admin_console.dart';
 import 'features/admin/admin_repository.dart';
 import 'features/auth/auth_page.dart';
+import 'features/settings/account_page.dart';
 import 'features/home/smart_home_screen.dart';
+import 'features/home/home_access.dart';
 import 'core/services/supabase_service.dart';
 
 Future<void> main() async {
@@ -17,15 +19,22 @@ Future<void> main() async {
     MyApp(
       auth: supabase.client.auth,
       adminRepository: SupabaseAdminRepository(supabase.client),
+      loadHomes: () => supabase.client.rpc<List<dynamic>>('iothome_my_homes'),
     ),
   );
 }
 
 class MyApp extends StatefulWidget {
-  const MyApp({super.key, required this.auth, this.adminRepository});
+  const MyApp({
+    super.key,
+    required this.auth,
+    this.adminRepository,
+    this.loadHomes,
+  });
 
   final GoTrueClient auth;
   final AdminRepository? adminRepository;
+  final HomeDirectoryLoader? loadHomes;
 
   @override
   State<MyApp> createState() => _MyAppState();
@@ -67,6 +76,8 @@ class _MyAppState extends State<MyApp> {
             : _SignedInHome(
                 repository: widget.adminRepository,
                 accountName: _accountLogin(user),
+                auth: widget.auth,
+                loadHomes: widget.loadHomes,
                 onSignOut: () => widget.auth.signOut(scope: SignOutScope.local),
               ),
       );
@@ -90,18 +101,30 @@ class _SignedInHome extends StatefulWidget {
     required this.repository,
     required this.accountName,
     required this.onSignOut,
+    required this.auth,
+    required this.loadHomes,
   });
 
   final AdminRepository? repository;
   final String? accountName;
   final Future<void> Function() onSignOut;
+  final GoTrueClient auth;
+  final HomeDirectoryLoader? loadHomes;
 
   @override
   State<_SignedInHome> createState() => _SignedInHomeState();
 }
 
 class _SignedInHomeState extends State<_SignedInHome> {
-  late Future<bool>? _admin = widget.repository?.canManage();
+  late Future<bool>? _admin = _checkAdmin();
+
+  Future<bool>? _checkAdmin() {
+    final repository = widget.repository;
+    if (repository == null) return null;
+    final request = Future<bool>.sync(repository.canManage);
+    request.ignore();
+    return request;
+  }
 
   @override
   Widget build(BuildContext context) => FutureBuilder<bool>(
@@ -123,9 +146,12 @@ class _SignedInHomeState extends State<_SignedInHome> {
                     const Text('Chưa kiểm tra được quyền tài khoản.'),
                     const SizedBox(height: 12),
                     FilledButton(
-                      onPressed: () => setState(
-                        () => _admin = widget.repository?.canManage(),
-                      ),
+                      onPressed: () {
+                        final request = _checkAdmin();
+                        setState(() {
+                          _admin = request;
+                        });
+                      },
                       child: const Text('Thử lại'),
                     ),
                     TextButton(
@@ -152,17 +178,43 @@ class _SignedInHomeState extends State<_SignedInHome> {
       }
 
       final repository = widget.repository;
+      Widget accountPage(BuildContext context) => AccountPage(
+        auth: widget.auth,
+        login: widget.accountName,
+        loadHomes: widget.loadHomes,
+        onSignOut: widget.onSignOut,
+        isAdmin: snapshot.data == true,
+      );
       if (snapshot.data == true && repository != null) {
         return AdminConsole(
           repository: repository,
+          accountPage: accountPage,
           accountName: widget.accountName,
           onSignOut: widget.onSignOut,
         );
       }
 
+      if (widget.loadHomes case final loader?) {
+        return HomeAccess(
+          load: loader,
+          accountPage: accountPage,
+          builder: (device, choose) => SmartHomeScreen(
+            key: ValueKey(device),
+            assignedDevice: device,
+            storageOwner:
+                widget.auth.currentUser?.id ??
+                widget.auth.currentSession!.user.id,
+            chooseHome: choose,
+            accountName: widget.accountName,
+            onSignOut: widget.onSignOut,
+            accountPage: accountPage,
+          ),
+        );
+      }
       return SmartHomeScreen(
         accountName: widget.accountName,
         onSignOut: widget.onSignOut,
+        accountPage: accountPage,
       );
     },
   );

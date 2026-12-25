@@ -286,7 +286,7 @@ void main() {
       );
       expect(result.series[1].metric('opened'), isNull);
       expect(result.series[2].metric('denied'), 0);
-      expect(result.events.single.title, 'Cửa đã mở · Tuấn · RFID');
+      expect(result.events.single.title, 'Lệnh mở cửa · Tuấn · RFID');
       expect(result.metric('door', 'opened'), 3);
       expect(result.metric('other', 'opened'), isNull);
     },

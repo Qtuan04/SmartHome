@@ -18,8 +18,8 @@ class HomeEvent {
   final String? group;
   String get displayTitle {
     const translations = {
-      'Khí gas: DETECTED': 'Phát hiện khí gas',
-      'Khí gas: NORMAL': 'Khí gas đã trở lại bình thường',
+      'Khí gas: DETECTED': 'Tín hiệu khí gas đạt ngưỡng cảnh báo',
+      'Khí gas: NORMAL': 'Cảm biến khí gas đã hết cảnh báo',
       'Lửa: DETECTED': 'Phát hiện lửa',
       'Lửa: NORMAL': 'Cảm biến không còn phát hiện lửa',
       'Đèn phòng: ON': 'Đã bật đèn phòng',
@@ -80,6 +80,12 @@ class SmartHome extends ChangeNotifier {
   Timer? ticker;
   bool connected = false, connecting = false, disposed = false;
   String? device;
+  final String? assignedDevice;
+  final String? storageOwner;
+  bool get bridgeMatches => assignedDevice == null ||
+      (bridgeReachable && bridgeStatus['device'] == assignedDevice);
+  String preferenceKey(String key) => assignedDevice == null
+      ? key : '$key/$storageOwner/$assignedDevice';
   DateTime? lastSeen;
   final Map<String, dynamic> data = {};
   final Map<String, DateTime> received = {};
@@ -95,6 +101,7 @@ class SmartHome extends ChangeNotifier {
   bool alertsEnabled = true;
   bool telegramEnabled = true;
   DateTime activityDate = DateUtils.dateOnly(DateTime.now());
+  bool _followCurrentActivityPeriod = true;
   bool activityMonthly = false;
   String activityGroup = 'climate';
   final Map<String, Map<String, dynamic>> scenes = {
@@ -104,6 +111,10 @@ class SmartHome extends ChangeNotifier {
   };
 
   Future<void> saveScene(String name, Map<String, dynamic> values) async {
+    if (disposed) return;
+    if (useBridge && !bridgeMatches) {
+      throw StateError('Bộ thu chưa kết nối với ESP32 này.');
+    }
     if (useBridge) await bridge.saveScene(name, values);
     scenes[name] = Map.of(values);
     await savePreferences();
@@ -113,7 +124,7 @@ class SmartHome extends ChangeNotifier {
   final Map<String, String> sceneResults = {};
   final Map<String, DateTime> sceneRuns = {};
   Future<void> refreshScenes() async {
-    if (!useBridge) return;
+    if (!useBridge || !bridgeMatches || disposed) return;
     try {
       final saved = await bridge.scenes();
       for (final name in scenes.keys) {
@@ -204,11 +215,14 @@ class SmartHome extends ChangeNotifier {
       DateTime.now().difference(stateReceived[key]!).inSeconds < 20;
   SmartHome(
       {bool start = true,
+      this.assignedDevice,
+      this.storageOwner,
       TelegramAlertService? telegram,
       this.useBridge =
           const bool.fromEnvironment('USE_BRIDGE', defaultValue: true),
       BridgeService? bridge})
-      : bridge = bridge ?? BridgeService(),
+      : device = assignedDevice,
+        bridge = bridge ?? BridgeService(),
         telegram = telegram ?? (start ? TelegramAlertService() : null) {
     if (start) {
       unawaited(_start());
@@ -224,11 +238,9 @@ class SmartHome extends ChangeNotifier {
     }
     if (disposed) return;
     if (useBridge) {
-      unawaited(refreshScenes());
-      unawaited(refreshBridgeStatus());
+      unawaited(refreshBridgeStatus().then((_) => refreshScenes()));
       bridgeTicker = Timer.periodic(const Duration(seconds: 8), (_) {
-        unawaited(refreshBridgeStatus());
-        unawaited(refreshScenes());
+        unawaited(refreshBridgeStatus().then((_) => refreshScenes()));
       });
     }
     unawaited(connect());
@@ -236,6 +248,9 @@ class SmartHome extends ChangeNotifier {
       unawaited(_restoreHistoryDevice());
     }
     ticker = Timer.periodic(const Duration(seconds: 2), (_) {
+      if (_followCurrentActivityPeriod) {
+        activityDate = DateUtils.dateOnly(DateTime.now());
+      }
       final expired = pending.keys
           .where((k) => DateTime.now().difference(pending[k]!).inSeconds > 8)
           .toList();
@@ -255,6 +270,10 @@ class SmartHome extends ChangeNotifier {
     try {
       final status = await bridge.status();
       if (disposed) return;
+      if (assignedDevice != null && status['device'] != assignedDevice) {
+        bridgeStatus = {};
+        throw StateError('Bộ thu thuộc ESP32 khác.');
+      }
       bridgeStatus = status;
       bridgeReachable = true;
       final saved =
@@ -378,7 +397,9 @@ class SmartHome extends ChangeNotifier {
         }
       }
     }
-    if (!useBridge) unawaited(SupabaseService.saveMqttMessage(topic, value));
+    if (!useBridge && SupabaseService.isInitialized) {
+      unawaited(SupabaseService.saveMqttMessage(topic, value));
+    }
     if (topic == 'esp32/flamesensor/data' || topic == 'esp32/device/state') {
       if (value['fire'] == 'DETECTED' && !fireEmergency) {
         fireEmergency = true;
@@ -403,8 +424,8 @@ class SmartHome extends ChangeNotifier {
               'deleted': 'Đã xóa thẻ RFID',
               'renamed': 'Đã đổi tên thẻ RFID',
               'enroll_expired': 'Hết thời gian thêm thẻ',
-              'closed': 'Cửa đã đóng',
-              'opened': 'Cửa đã mở',
+              'closed': 'Lệnh đóng cửa',
+              'opened': 'Lệnh mở cửa',
             }[value['event']] ??
             'Sự kiện cửa';
         final source = {
@@ -555,6 +576,7 @@ class SmartHome extends ChangeNotifier {
   }
 
   bool command(Map<String, dynamic> values) {
+    if (disposed || (assignedDevice != null && device != assignedDevice)) return false;
     if (!online) {
       error = 'Chưa nhận được tín hiệu ESP32. Không thể gửi lệnh.';
       notifyListeners();
@@ -609,7 +631,9 @@ class SmartHome extends ChangeNotifier {
     }
     final savedDate =
         DateTime.tryParse(prefs.getString('home_activity_date') ?? '');
-    if (savedDate != null &&
+    _followCurrentActivityPeriod =
+        prefs.getBool('home_activity_follow_current') ?? true;
+    if (!_followCurrentActivityPeriod && savedDate != null &&
         !savedDate.isAfter(DateUtils.dateOnly(DateTime.now()))) {
       activityDate = DateUtils.dateOnly(savedDate);
     }
@@ -619,7 +643,7 @@ class SmartHome extends ChangeNotifier {
       activityGroup = savedGroup!;
     }
     try {
-      final saved = jsonDecode(prefs.getString('home_scenes') ?? '{}');
+      final saved = jsonDecode(prefs.getString(preferenceKey('home_scenes')) ?? '{}');
       if (saved is Map) {
         for (final name in scenes.keys) {
           final scene = saved[name];
@@ -629,7 +653,7 @@ class SmartHome extends ChangeNotifier {
         }
       }
     } catch (_) {}
-    for (final raw in prefs.getStringList('home_events') ?? <String>[]) {
+    for (final raw in prefs.getStringList(preferenceKey('home_events')) ?? <String>[]) {
       try {
         final e = jsonDecode(raw);
         events.add(HomeEvent(e['title'], e['category'],
@@ -640,7 +664,7 @@ class SmartHome extends ChangeNotifier {
       } catch (_) {}
     }
     try {
-      final saved = jsonDecode(prefs.getString('home_climate_hours') ?? '[]');
+      final saved = jsonDecode(prefs.getString(preferenceKey('home_climate_hours')) ?? '[]');
       if (saved is List) {
         final cutoff = DateTime.now().subtract(const Duration(days: 62));
         for (final raw in saved.whereType<Map>()) {
@@ -681,20 +705,22 @@ class SmartHome extends ChangeNotifier {
 
   Future<void> savePreferences() async {
     final prefs = await SharedPreferences.getInstance();
-    if (device != null) await prefs.setString('home_device', device!);
+    if (assignedDevice == null && device != null) await prefs.setString('home_device', device!);
     await prefs.setString('home_activity_date', activityDate.toIso8601String());
     await prefs.setBool('home_activity_monthly', activityMonthly);
+    await prefs.setBool(
+        'home_activity_follow_current', _followCurrentActivityPeriod);
     await prefs.setString('home_activity_group', activityGroup);
     await prefs.setString(
-        'home_climate_hours',
+        preferenceKey('home_climate_hours'),
         jsonEncode(
             climateHistory.values.map((hour) => hour.toJson()).toList()));
     await prefs.setInt('home_theme', themeMode.index);
     await prefs.setBool('home_alerts', alertsEnabled);
     await prefs.setBool('home_telegram', telegramEnabled);
-    await prefs.setString('home_scenes', jsonEncode(scenes));
+    await prefs.setString(preferenceKey('home_scenes'), jsonEncode(scenes));
     await prefs.setStringList(
-        'home_events',
+        preferenceKey('home_events'),
         events
             .map((e) => jsonEncode({
                   'group': e.group,
@@ -716,6 +742,10 @@ class SmartHome extends ChangeNotifier {
   void setActivityPeriod(DateTime date, bool monthly) {
     activityDate = DateUtils.dateOnly(date);
     activityMonthly = monthly;
+    final today = DateTime.now();
+    _followCurrentActivityPeriod = monthly
+        ? date.year == today.year && date.month == today.month
+        : DateUtils.isSameDay(date, today);
     unawaited(savePreferences());
     notifyListeners();
   }

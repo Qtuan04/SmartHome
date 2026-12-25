@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import '../../core/services/smart_home_service.dart';
 
 const _mint = Color(0xFF2DD4BF);
+const _supportHotline = '0336666868';
 
 class HomeSettingsPanel extends StatelessWidget {
   final SmartHome home;
@@ -11,6 +12,28 @@ class HomeSettingsPanel extends StatelessWidget {
 
   String time(DateTime value) =>
       '${value.hour.toString().padLeft(2, '0')}:${value.minute.toString().padLeft(2, '0')}';
+
+  Future<void> _showSupport(BuildContext context) => showDialog<void>(
+        context: context,
+        builder: (dialog) => AlertDialog(
+          title: const Text('Liên hệ trợ giúp'),
+          content: const Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Hotline hỗ trợ'),
+              SizedBox(height: 8),
+              SelectableText(_supportHotline),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: const Text('Đóng'),
+            ),
+          ],
+        ),
+      );
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
@@ -27,7 +50,7 @@ class HomeSettingsPanel extends StatelessWidget {
                     ? 'Bộ thu chưa có cấu hình Telegram'
                     : home.bridgeStatus['telegram_error']?.toString() ??
                         (home.telegramEnabled
-                            ? 'Telegram do bộ thu nền xử lý, kể cả khi đóng app'
+                            ? 'Telegram do bộ thu nền xử lý, kể cả khi đóng ứng dụng'
                             : 'Telegram đang tắt trên bộ thu nền')
             : !home.telegramEnabled
                 ? 'Đang tắt'
@@ -117,7 +140,7 @@ class HomeSettingsPanel extends StatelessWidget {
                     ? 'Đang nhận dữ liệu từ thiết bị'
                     : home.lastSeen == null
                         ? 'Chưa nhận được dữ liệu'
-                        : 'Thiết bị đã ngừng cập nhật',
+                        : 'Chưa có dữ liệu mới',
                 color: home.online ? _mint : Colors.orange,
                 trailing: Icon(
                     home.online ? Icons.check_circle : Icons.cloud_off_outlined,
@@ -167,7 +190,7 @@ class HomeSettingsPanel extends StatelessWidget {
             Text(
                 home.useBridge
                     ? 'Bộ thu nền cần chạy trên máy tính có Internet. Tắt Telegram không tắt còi trên ESP32.'
-                    : 'Giữ app/web mở để gửi Telegram. Còi trên ESP32 vẫn hoạt động khi tắt thông báo.',
+                    : 'Mở ứng dụng để gửi thông báo Telegram. Còi trên ESP32 vẫn hoạt động khi tắt thông báo.',
                 style: TextStyle(fontSize: 12, height: 1.5, color: muted)),
             const Divider(height: 24),
             item(Icons.history_rounded, 'Xem thông báo',
@@ -213,7 +236,7 @@ class HomeSettingsPanel extends StatelessWidget {
                     ? 'Chưa kết nối · chạy backend/start.ps1'
                     : home.bridgeStatus['database_error']?.toString() ??
                         (home.bridgeStatus['mqtt_connected'] == true
-                            ? 'Đã nối MQTT · ${home.bridgeStatus['queued'] ?? 0} bản tin chờ lưu'
+                            ? 'Đã kết nối MQTT · ${home.bridgeStatus['queued'] ?? 0} bản tin chờ lưu'
                             : 'Đang kết nối lại MQTT'),
                 color: _mint)),
           const SizedBox(height: 12),
@@ -267,13 +290,18 @@ class HomeSettingsPanel extends StatelessWidget {
               Icons.storage_outlined,
               'Dữ liệu hoạt động',
               home.useBridge
-                  ? 'Bộ thu nền lưu lịch sử lên Supabase khi app đóng. Máy chạy bộ thu phải bật và có Internet.'
-                  : 'Lịch sử được ghi khi app đang mở.',
+                  ? 'Bộ thu nền lưu lịch sử lên Supabase khi đóng ứng dụng. Máy chạy bộ thu phải bật và có Internet.'
+                  : 'Lịch sử được ghi khi ứng dụng đang mở.',
               color: _mint)),
+          heading('Trợ giúp'),
+          card(item(Icons.support_agent_outlined, 'Liên hệ trợ giúp',
+              'Xem hotline hỗ trợ',
+              tap: () => _showSupport(context),
+              trailing: const Icon(Icons.chevron_right))),
           const SizedBox(height: 22),
           Center(
               child: Text(
-                  'SMART HOME · Mô hình nhà thông minh\nMột chủ nhà · ESP32 · MQTT · Supabase',
+                  'Smart Home · Mô hình nhà thông minh\nMột chủ nhà · ESP32 · MQTT · Supabase',
                   textAlign: TextAlign.center,
                   style: TextStyle(fontSize: 11, height: 1.8, color: muted))),
           const SizedBox(height: 12),

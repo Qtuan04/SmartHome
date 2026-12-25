@@ -1,30 +1,54 @@
 import 'package:flutter/material.dart';
 
-ThemeData adminTheme(bool dark) {
+import '../../core/widgets/home_palette.dart';
+
+final _lightTheme = _buildAdminTheme(false);
+final _darkTheme = _buildAdminTheme(true);
+
+ThemeData adminTheme(bool dark) => dark ? _darkTheme : _lightTheme;
+
+ThemeData _buildAdminTheme(bool dark) {
   final colors =
       ColorScheme.fromSeed(
-        seedColor: const Color(0xFF138573),
+        seedColor: HomePalette.accent,
         brightness: dark ? Brightness.dark : Brightness.light,
       ).copyWith(
-        primary: dark ? const Color(0xFF2DD4BF) : const Color(0xFF0F766E),
+        primary: dark ? HomePalette.accent : const Color(0xFF0F766E),
         onPrimary: dark ? const Color(0xFF04201C) : Colors.white,
-        surface: dark ? const Color(0xFF131A22) : Colors.white,
-        onSurface: dark ? const Color(0xFFF1F5F9) : const Color(0xFF172535),
-        onSurfaceVariant: dark
-            ? const Color(0xFFA3AFBD)
-            : const Color(0xFF526278),
-        outline: dark ? const Color(0xFF536579) : const Color(0xFF75879D),
-        outlineVariant: dark
-            ? const Color(0xFF24303D)
-            : const Color(0xFFD9E2EC),
-        error: dark ? const Color(0xFFF87171) : const Color(0xFFB42318),
+        primaryContainer: dark
+            ? const Color(0xFF143134)
+            : const Color(0xFFD8F5F0),
+        onPrimaryContainer: dark ? HomePalette.accent : const Color(0xFF115E59),
+        surface: dark ? HomePalette.surface : Colors.white,
+        surfaceContainerLow: dark
+            ? HomePalette.sidebar
+            : const Color(0xFFF8FAFC),
+        surfaceContainerHighest: dark
+            ? const Color(0xFF1C2834)
+            : const Color(0xFFEAF0F6),
+        onSurface: dark ? const Color(0xFFF1F5F9) : const Color(0xFF12202F),
+        onSurfaceVariant: dark ? HomePalette.muted : const Color(0xFF4C6074),
+        outline: dark ? const Color(0xFF657589) : const Color(0xFF64748B),
+        outlineVariant: dark ? HomePalette.border : const Color(0xFFDCE5EC),
+        error: dark ? const Color(0xFFFF9C9C) : const Color(0xFFB42318),
       );
   final theme = ThemeData(
     colorScheme: colors,
     fontFamily: 'Inter',
     scaffoldBackgroundColor: dark
-        ? const Color(0xFF0B0F14)
-        : const Color(0xFFF1F5F9),
+        ? HomePalette.background
+        : HomePalette.lightBackground,
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        side: BorderSide(color: colors.outlineVariant),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      ),
+    ),
     dividerColor: colors.outlineVariant,
     appBarTheme: AppBarTheme(
       backgroundColor: colors.surface,
@@ -40,7 +64,7 @@ ThemeData adminTheme(bool dark) {
     inputDecorationTheme: InputDecorationTheme(
       isDense: true,
       filled: true,
-      fillColor: colors.surface,
+      fillColor: colors.surfaceContainerLow,
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
@@ -48,11 +72,27 @@ ThemeData adminTheme(bool dark) {
       ),
       helperMaxLines: 2,
     ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: colors.surface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: colors.outlineVariant),
+      ),
+    ),
+    chipTheme: ChipThemeData(
+      backgroundColor: colors.surface,
+      selectedColor: colors.primaryContainer,
+      secondarySelectedColor: colors.primaryContainer,
+      side: BorderSide(color: colors.outlineVariant),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(9)),
+      secondaryLabelStyle: TextStyle(color: colors.onPrimaryContainer),
+      checkmarkColor: colors.onPrimaryContainer,
+    ),
     cardTheme: CardThemeData(
       color: colors.surface,
       elevation: 0,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(20),
         side: BorderSide(color: colors.outlineVariant),
       ),
     ),
@@ -61,6 +101,7 @@ ThemeData adminTheme(bool dark) {
     textTheme: theme.textTheme.copyWith(
       headlineMedium: theme.textTheme.headlineMedium?.copyWith(
         fontWeight: FontWeight.w800,
+        letterSpacing: -.65,
       ),
       titleLarge: theme.textTheme.titleLarge?.copyWith(
         fontWeight: FontWeight.w700,
@@ -77,3 +118,8 @@ Color adminWarningColor(ColorScheme colors) =>
     colors.brightness == Brightness.dark
     ? const Color(0xFFFBBF24)
     : const Color(0xFF92400E);
+
+Color adminSuccessColor(ColorScheme colors) =>
+    colors.brightness == Brightness.dark
+    ? const Color(0xFF5EE4BA)
+    : const Color(0xFF087759);

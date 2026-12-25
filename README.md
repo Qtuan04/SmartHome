@@ -1,10 +1,10 @@
-# Nhà của Tuấn
+# IoTHome
 
-Mô hình nhà thông minh: Flutter, ESP32, MQTT, Supabase, Telegram và trợ lý Gemini.
+Mô hình nhà thông minh: Flutter, ESP32, MQTT, Supabase, Telegram và trợ lý tiếng Việt.
 
 ## Phạm vi AI và yêu cầu tốt nghiệp
 
-Trợ lý web dùng bộ phân loại Naive Bayes huấn luyện cục bộ từ các câu mẫu tiếng Việt trong `backend/src/home-intents.mjs`. Mô hình phân loại lệnh điều khiển, truy vấn hiện tại, truy vấn lịch sử và hội thoại khác. Backend kiểm tra câu lệnh rõ ràng trước khi gửi MQTT, lấy số liệu hiện tại từ ESP32 và lịch sử từ Supabase. Xiaozhi xử lý hội thoại ngoài phạm vi dữ liệu nhà. Một số màn hình ngoài web vẫn dùng Gemini.
+Trợ lý web dùng bộ phân loại Naive Bayes huấn luyện cục bộ từ các câu mẫu tiếng Việt trong `backend/src/home-intents.mjs`. Mô hình phân loại lệnh điều khiển, truy vấn hiện tại, truy vấn lịch sử và hội thoại khác. Backend kiểm tra câu lệnh rõ ràng trước khi gửi MQTT, lấy số liệu hiện tại từ ESP32 và lịch sử từ Supabase. Xiaozhi xử lý hội thoại ngoài phạm vi dữ liệu nhà.
 
 Chạy `node --test test/xiaozhi-home.test.mjs` trong thư mục `backend` để kiểm tra bộ câu giữ riêng và các đường xử lý. Đây là bộ câu kiểm tra nhỏ do dự án tạo. Đánh giá đồ án cần bổ sung câu nói thực tế và báo cáo precision, recall, F1 cùng ma trận nhầm lẫn.
 
@@ -17,13 +17,14 @@ Kiểm thử phần cứng và kết quả đo thực nghiệm trước bảo v�
 | `lib/main.dart` | Điểm khởi động app |
 | `lib/core/` | Kết nối MQTT, Supabase, bộ thu nền và cấu hình |
 | `lib/features/` | Giao diện và xử lý từng chức năng |
-| `backend/src/` | API Gemini, truy vấn lịch sử, nhật ký AI và bộ thu MQTT |
+| `backend/src/` | API trợ lý cục bộ, truy vấn lịch sử, nhật ký AI và bộ thu MQTT |
 | `backend/test/` | Kiểm thử backend |
 | `backend/.env` | Khóa và cấu hình riêng của máy, không đưa lên Git |
 | `backend/data/` | Hàng đợi, trạng thái cảnh báo, nhật ký đang sử dụng; không xóa |
 | `firmware/smart_home_current/` | Firmware hiện tại để nạp ESP32 |
 | `firmware/diagnostics/` | Sketch kiểm tra riêng RFID và servo, không phải firmware chính |
-| `SUPABASE_ALL_IN_ONE.sql` | File SQL duy nhất để tạo/cập nhật database |
+| `SUPABASE_ALL_IN_ONE.sql` | Tạo hoặc cập nhật bảng MQTT, cảm biến, lịch sử và API bộ thu nền |
+| `SUPABASE_ADMIN.sql` | Tạo hoặc cập nhật API và dữ liệu quản trị |
 | `docs/` | Hướng dẫn phần cứng, database và Android |
 | `test/` | Kiểm thử Flutter và PostgreSQL |
 | `.tools/node/` | Node portable trên máy này, không đưa lên Git |
@@ -34,10 +35,10 @@ Cài Flutter và chạy từ thư mục project:
 
 ```powershell
 flutter pub get
-flutter run -d chrome --web-port 5000
+flutter run -d chrome
 ```
 
-Dùng cùng địa chỉ/cổng trình duyệt để giữ nguyên bộ nhớ cục bộ. Dữ liệu lịch sử chính nằm trên Supabase.
+Khi đăng nhập và chọn nhà, lịch sử Xiaozhi trên web đồng bộ với `backend/data/chats` theo tài khoản và thiết bị. Có thể đổi cổng Flutter. Để nhập tin nhắn cũ chỉ có trên trình duyệt, chạy `flutter run -d chrome --web-port 53660` một lần bằng hồ sơ Chrome cũ và mở Trợ lý AI. Dữ liệu cảm biến vẫn nằm trên Supabase.
 
 ### Cấu hình đăng ký tài khoản
 
@@ -45,37 +46,27 @@ Dùng cùng địa chỉ/cổng trình duyệt để giữ nguyên bộ nhớ c�
 
 ## Trang quản trị
 
-Đăng nhập bằng tài khoản quản trị để mở **Tổng quan vận hành**. Khi tạo nhà, nhập tên đăng nhập của chủ nhà đã đăng ký trên Smart Home. Chọn **Nhà → Xem vận hành** để xem MQTT, ESP32 và sự kiện của nhà đã chọn. Dùng **Cấu hình** trên danh sách nhà để cập nhật thành viên và gán ESP32. Các thao tác quản lý nhà cần API trong **SUPABASE_ADMIN.sql**.
+Để thêm, sửa, khóa, đặt lại mật khẩu và xóa tài khoản, cập nhật SQL quản trị và [triển khai Edge Function admin-accounts](docs/admin.md#quản-lý-tài-khoản-đăng-nhập). Tệp Web riêng lẻ chưa đủ để thực hiện các thao tác Auth.
 
-Nếu đã cài trang quản trị trước đây, chạy lại [SUPABASE_ADMIN.sql](SUPABASE_ADMIN.sql) để cập nhật phần dữ liệu cho biểu đồ, cảm biến và nhật ký. Quyền admin đã cấp được giữ khi chạy lại. Nếu màn hình báo thiếu API xem dữ liệu theo nhà, hãy chạy toàn bộ file trong SQL Editor của đúng dự án Supabase mà app đang dùng. Kết quả `house_dashboard_ready = true` xác nhận hàm đã được cài và cấp quyền gọi. Sau đó bấm **Thử lại** trong app.
+**Trước khi cập nhật IoTHome**, hãy cài API quản trị và gán mã ESP32 cho nhà của người dùng trong mục **Nhà**. Phiên đăng nhập cần đọc được `iothome_my_homes` và có thiết bị thuộc nhà chưa khóa để mở điều khiển. Xem [kịch bản thử với hai tài khoản](docs/admin.md#kiểm-chứng-bằng-hai-phiên-đăng-nhập) để kiểm tra thu hồi quyền, tình trạng cầu nối và báo cáo CSV.
 
-1. Nếu chưa khởi tạo các bảng lịch sử, chạy [SUPABASE_ALL_IN_ONE.sql](SUPABASE_ALL_IN_ONE.sql).
-2. Chạy [SUPABASE_ADMIN.sql](SUPABASE_ADMIN.sql) trong **Supabase → SQL Editor**.
-3. Tài khoản quản trị của dự án là `tuannee2` và chủ nhà là `tuannee`. Nếu cần cấp quyền lần đầu, mở **Authentication → Users**, xác minh đúng tài khoản `tuannee2` rồi thay UUID mẫu bên dưới bằng UUID của tài khoản đó. Khi cập nhật một danh mục chỉ có một nhà gán nhầm cho `tuanne` hoặc `tuannee2`, script chuyển chủ nhà sang `tuannee` và giữ nguyên mã nhà, thành viên khác và ESP32. Nếu có nhiều nhà, dùng **Cấu hình** trên đúng nhà để cập nhật chủ nhà.
+Trong **Tổng quan**, mở bộ chọn phạm vi ở thanh trên cùng để xem từng nhà. Chọn ESP32 để đối chiếu nhiệt độ, độ ẩm, ánh sáng và trạng thái thiết bị với IoTHome. Bấm thẻ thiết bị để tra lịch sử. Admin có thể tìm tài khoản theo tên hiển thị, chọn thành viên, xử lý cảnh báo và xem nhật ký thay đổi. [Hướng dẫn cài đặt và kiểm thử](docs/admin.md).
 
-```sql
-insert into iothome_admin.members (user_id)
-select id from auth.users
-where id = '00000000-0000-0000-0000-000000000000'::uuid
-  and email_confirmed_at is not null
-on conflict do nothing;
-```
-
-Đăng xuất rồi đăng nhập bằng tài khoản admin riêng sau khi cấp quyền. Quản trị viên có thể cấp hoặc thu hồi quyền quản trị của tài khoản khác ngay trong app. Những thay đổi này được ghi vào `iothome_admin.role_changes` và kiểm tra quyền trên Supabase. Có thể chạy lại file SQL khi cần cập nhật.
+Nếu hệ thống đã ghi được lịch sử, chạy toàn bộ [SUPABASE_ADMIN.sql](SUPABASE_ADMIN.sql) trong **Supabase → SQL Editor** của dự án. Với database mới, chạy [SUPABASE_ALL_IN_ONE.sql](SUPABASE_ALL_IN_ONE.sql) trước. Sau khi chạy SQL admin, kiểm tra cả bảy cột kết quả đều là `true`, bao gồm `home_revision_ready`, rồi tải lại ứng dụng.
 
 ## Bộ thu nền và AI
 
 ### Trợ lý giọng nói Xiaozhi trên laptop
 
-Trên web app, mở **Trợ lý Nhà Tuấn** trên localhost. Trong Chrome, bấm **mic** để chép lời tiếng Việt vào ô nhập, sau đó sửa và bấm gửi. Bấm **sóng âm** để bắt đầu trò chuyện trực tiếp. Trình duyệt gửi câu nói sau khoảng 0,9 giây im lặng và tự nghe tiếp sau khi Xiaozhi trả lời. Bấm lại nút sóng âm để kết thúc. Với tin nhắn chữ thông thường, backend dùng eSpeak NG chuyển văn bản tiếng Việt thành âm thanh cục bộ và gửi qua phiên Xiaozhi.
+Trên web app, mở **Trợ lý AI** trên localhost. Trong Chrome, bấm **mic** để chép lời tiếng Việt vào ô nhập, sau đó sửa và bấm gửi. Bấm **sóng âm** để bắt đầu trò chuyện trực tiếp. Trình duyệt gửi câu nói sau khoảng 0,9 giây im lặng và tự nghe tiếp sau khi Xiaozhi trả lời. Bấm lại nút sóng âm để kết thúc. Với tin nhắn chữ thông thường, backend dùng eSpeak NG chuyển văn bản tiếng Việt thành âm thanh cục bộ và gửi qua phiên Xiaozhi.
 
-Câu hỏi về dữ liệu nhà được xử lý trực tiếp trong IotHome trước bước chuyển chữ thành âm thanh. Các chức năng gồm trạng thái cảm biến và thiết bị, lịch sử theo ngày hoặc tháng, bật/tắt quạt, đèn phòng và đèn sân. Agent thoại có thể gọi `iothome_home_request` qua MCP. Đặt `XIAOZHI_ALLOW_HOME_CONTROL=true` nếu muốn cho agent thoại gửi lệnh bật/tắt qua công cụ này.
+Câu hỏi về dữ liệu nhà được xử lý trực tiếp trong IoTHome trước bước chuyển chữ thành âm thanh. Các chức năng gồm trạng thái cảm biến và thiết bị, lịch sử theo ngày hoặc tháng, điều khiển quạt, đèn phòng, đèn sân và gửi lệnh cho servo cửa khi yêu cầu rõ ràng và phiên cho phép điều khiển. Agent thoại có thể gọi `iothome_home_request` qua MCP. Đặt `XIAOZHI_ALLOW_HOME_CONTROL=true` nếu muốn cho agent thoại gửi lệnh bật/tắt qua công cụ này.
 
 Gõ “Tìm trên web về cảm biến độ ẩm” để tra cứu và mở các nguồn ngay trong chat. Mặc định backend tìm trên Wikipedia tiếng Việt. Đặt `BRAVE_SEARCH_API_KEY` trong `backend/.env` rồi khởi động lại để tìm trên nhiều website qua Brave Search. Agent thoại có công cụ MCP `iothome_web_search` cho yêu cầu tra cứu.
 
 Backend trên Windows đọc cấu hình hội thoại từ py-xiaozhi đã kích hoạt trên cùng máy. Có thể đặt `XIAOZHI_CLIENT_CONFIG` trong `backend/.env` nếu file `config.json` nằm ở thư mục khác.
 
-Xiaozhi dùng micro và loa laptop qua [py-xiaozhi cho Windows](https://github.com/huangjunsen0406/py-xiaozhi). Backend IotHome kết nối MCP với agent Xiaozhi, đọc nhiệt độ từ bộ thu MQTT và gửi lệnh đèn chính cho ESP32.
+Xiaozhi dùng micro và loa laptop qua [py-xiaozhi cho Windows](https://github.com/huangjunsen0406/py-xiaozhi). Backend IoTHome kết nối MCP với agent Xiaozhi, đọc nhiệt độ từ bộ thu MQTT và gửi lệnh đèn chính cho ESP32.
 
 1. Cài và mở py-xiaozhi theo hướng dẫn của dự án. Cấp quyền micro trong Windows và liên kết client với tài khoản Xiaozhi bằng mã kích hoạt trên client.
 2. Mở agent đang gắn với client trong [Xiaozhi Console](https://xiaozhi.me). Trong phần mở rộng, lấy địa chỉ MCP theo [hướng dẫn Xiaozhi](https://docs.xiaozhi.me/en/mcp/quickstart.html). Lưu địa chỉ vào `XIAOZHI_MCP_ENDPOINT` trong `backend/.env` trên máy bạn. Địa chỉ chứa thông tin xác thực.
@@ -99,7 +90,7 @@ Máy chạy bộ thu cần bật, không ngủ và có Internet. Đóng app vẫ
 
 ## Database và phần cứng
 
-- Chỉ chạy [SUPABASE_ALL_IN_ONE.sql](SUPABASE_ALL_IN_ONE.sql), không cần SQL bổ sung khác.
+- [SUPABASE_ALL_IN_ONE.sql](SUPABASE_ALL_IN_ONE.sql) dành cho lịch sử và bộ thu nền. [SUPABASE_ADMIN.sql](SUPABASE_ADMIN.sql) dành cho phần quản trị.
 - [Lịch sử và database](docs/database.md).
 - [Sơ đồ chân và firmware đang dùng](docs/hardware.md).
 - [Chi tiết firmware](firmware/smart_home_current/README.md).

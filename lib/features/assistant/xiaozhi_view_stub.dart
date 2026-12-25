@@ -1,3 +1,3 @@
 import 'package:flutter/widgets.dart';
 
-Widget? xiaozhiWebView() => null;
+Widget? xiaozhiWebView(String scope) => null;

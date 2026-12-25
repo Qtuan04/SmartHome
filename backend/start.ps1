@@ -2,7 +2,7 @@
 Set-Location -LiteralPath $PSScriptRoot
 if (-not (Test-Path -LiteralPath '.env')) {
   Copy-Item -LiteralPath '.env.example' -Destination '.env'
-  Write-Host 'Đã tạo backend/.env. Điền GEMINI_API_KEY rồi chạy lại. Không gửi khóa qua chat.'
+  Write-Host 'Đã tạo backend/.env. Cấu hình MQTT và Supabase rồi chạy lại. Không gửi khóa qua chat.'
   exit 0
 }
 $nodeCommand = Get-Command node -ErrorAction SilentlyContinue

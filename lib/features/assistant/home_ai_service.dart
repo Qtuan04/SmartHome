@@ -19,7 +19,7 @@ class HomeAiPlan {
 
   factory HomeAiPlan.fromJson(Map<String, dynamic> json) {
     if (json['reply'] is! String ||
-        (json['reply'] as String).length > 2000 ||
+        (json['reply'] as String).length > (json['actions'] is List && (json['actions'] as List).isEmpty ? 32000 : 2000) ||
         (json['reply'] as String).trim().isEmpty ||
         json['actions'] is! List ||
         (json['actions'] as List).length > 2) {
@@ -109,6 +109,8 @@ class HomeAiService {
       'hum_pct',
       'light',
       'fan',
+      'porch_light',
+      'door_open',
       'fan_speed',
       'gas',
       'fire',
@@ -127,6 +129,18 @@ class HomeAiService {
         '${now.toIso8601String()}${offset < 0 ? '-' : '+'}'
         '${(offset.abs() ~/ 60).toString().padLeft(2, '0')}:${(offset.abs() % 60).toString().padLeft(2, '0')}';
     try {
+      final device = home.assignedDevice;
+      if (device != null) {
+        final bridge = await client.get(
+          '/bridge',
+          options: Options(receiveTimeout: const Duration(seconds: 5)),
+        );
+        final status = bridge.data;
+        if (status is! Map || status['device'] != device) {
+          throw Exception('Backend trợ lý đang kết nối với ESP32 khác. '
+              'Hãy kiểm tra cấu hình bộ thu của nhà đang chọn.');
+        }
+      }
       final response = await client.post(
         '/chat',
         data: {
@@ -146,7 +160,8 @@ class HomeAiService {
         throw Exception(body['error']);
       }
       throw Exception(
-        'Không kết nối được trợ lý. Hãy chạy backend/start.ps1 trên máy tính.',
+        'Không kết nối được backend trợ lý. Hãy kiểm tra backend trên máy tính '
+        'và địa chỉ AI_BACKEND_URL của app.',
       );
     }
   }

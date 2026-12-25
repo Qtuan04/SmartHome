@@ -9,6 +9,25 @@ function options(t,fetcher){const directory=mkdtempSync(join(tmpdir(),'home-brid
  t.after(()=>{if(directory.startsWith(join(tmpdir(),'home-bridge-test-')))rmSync(directory,{recursive:true,force:true});});
  return {device,url:'https://example.invalid',key:'test',botToken:'test',chatId:'test',directory,fetcher};}
 const packet=(values={})=>Buffer.from(JSON.stringify({device,ts:10,...values}));
+test('timer notices require a timely countdown end and matching fresh output', t => {
+ let time = Date.parse('2026-11-25T00:00:00Z');
+ const bridge = new HomeBridge({...options(t), now: () => new Date(time)});
+ const state = values => bridge.accept('esp32/device/state', packet(values));
+ state({request_id:'fan-timer',fan:'ON',fan_off_remaining_s:10});
+ bridge.trackTimer('fan','off',bridge.commandAcks.get('fan-timer'));
+ state({request_id:'light-timer',light:'ON',light_off_remaining_s:10});
+ bridge.trackTimer('light','off',bridge.commandAcks.get('light-timer'));
+ time += 3000;
+ state({light:'OFF',light_off_remaining_s:0,fan:'ON',fan_off_remaining_s:7});
+ assert.deepEqual(bridge.completedTimers,[]);
+ time += 7000;
+ state({fan:'ON',fan_off_remaining_s:0});
+ assert.deepEqual(bridge.completedTimers,[]);
+ state({fan:'OFF',fan_off_remaining_s:0});
+ state({fan:'OFF',fan_off_remaining_s:0});
+ assert.equal(bridge.completedTimers.length,1);
+ assert.match(bridge.completedTimers[0].text,/quạt đã tắt/);
+});
 test('Command acknowledgements require live exact-device state and expire',t=>{
  let time=Date.parse('2026-11-25T00:00:00Z');
  const bridge=new HomeBridge({...options(t),now:()=>new Date(time)});

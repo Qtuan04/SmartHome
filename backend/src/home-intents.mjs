@@ -24,11 +24,19 @@ export function correctHomeTypos(text) {
     if (controlVerbs.has(word)) correctedControlVerb = true;
     return word;
   });
-  return { text: corrected, correctedControlVerb };
+  // Only resolve speech aliases in a home request, never as standalone words.
+  const porchRequest = /\b(?:bat|mo|tat|kiem tra|trang thai|lich su)\b/.test(corrected) &&
+    !/\b(?:giao thong|tin hieu|mau|xanh la|xanh duong|xanh lam|do xang|cay xang)\b/.test(corrected);
+  const resolved = porchRequest
+    ? corrected.replace(/\bden (?:ngoai )?(?:xanh|xang)\b/g, 'den san')
+    : corrected;
+  return { text: resolved, correctedControlVerb };
 }
 
 const examples = {
   control: [
+    'bật đèn xanh', 'mở đèn xăng giúp tôi', 'tắt đèn ngoài xanh',
+    'cho quạt mở nhẹ', 'chỉnh quạt mức trung bình', 'mở quạt mạnh',
     'bật quạt', 'tắt đèn sân', 'hãy mở đèn phòng', 'cho tôi tắt quạt',
     'làm ơn bật đèn chính lên', 'bạn bật quạt giúp mình nhé',
     'tắt hết đèn và quạt', 'mở quạt với đèn sân', 'nhờ bạn tắt đèn đi',
@@ -45,9 +53,16 @@ const examples = {
     '5 giây nữa bật đèn với quạt', 'sau 10 giây thì tắt quạt', 'một phút nữa bật đèn',
   ],
   live: [
+    'nhà mình sao rồi bạn ơi', 'nhà mình thế nào rồi', 'trong nhà mình mấy độ rồi bạn',
+    'bạn xem giúp mình nhà có nóng không', 'cho mình hỏi độ ẩm trong nhà với',
+    'đèn ngoài sân còn bật không bạn', 'bạn ơi nhà mình có gì mới không',
+    'nhiệt độ trong nhà bao nhiêu', 'độ ẩm hiện tại là bao nhiêu',
+    'báo cáo tình trạng ngôi nhà', 'cho tôi xem dữ liệu trong nhà',
+    'nhà mình hiện tại có nóng không', 'bây giờ trong phòng bao nhiêu độ',
+    'cho mình biết độ ẩm trong phòng', 'đọc thông số cảm biến trong nhà',
     'nhiệt độ trong nhà bao nhiêu', 'độ ẩm hiện giờ', 'cảm biến khí gas có báo không',
     'quạt đang chạy không', 'đèn sân đang bật hay tắt', 'cửa mở hay đóng',
-    'tình trạng nhà hiện tại', 'có phát hiện lửa không', 'ánh sáng bao nhiêu lux',
+    'trạng thái hiện tại nhà như nào rồi', 'nhà mình giờ ra sao', 'tình trạng nhà hiện tại', 'có phát hiện lửa không', 'ánh sáng bao nhiêu lux',
     'độ ẩm lúc này là bao nhiêu', 'độ ẩm đang ở mức mấy phần trăm',
     'nhà hiện giờ bao nhiêu độ', 'môi trường hiện tại thế nào', 'nhà còn online không',
     'trong nhà có nóng không', 'cửa đóng kín chưa', 'đèn ngoài sân còn sáng không',
@@ -60,7 +75,9 @@ const examples = {
     'kiểm tra an ninh trong nhà', 'nhà có cảnh báo gì không',
   ],
   history: [
-    'lịch sử bật tắt đèn', 'quạt hôm qua chạy bao lâu', 'độ ẩm trung bình hôm nay',
+    'tuần qua ngày nào dùng quạt nhiều nhất', 'tháng qua ngày nào không bật đèn sân',
+    'tháng này quạt thường chạy vào khung giờ nào', 'tuần này ngày nào dùng đèn ít nhất',
+    'lịch sử cả nhà tuần trước', 'thống kê quạt năm ngoái', 'ánh sáng tháng này', 'báo cáo cả nhà năm 2025', 'lịch sử bật tắt đèn', 'quạt hôm qua chạy bao lâu', 'độ ẩm trung bình hôm nay',
     'nhiệt độ cao nhất tuần này', 'tháng này có bao nhiêu lần báo cháy',
     'hôm qua có ai mở cửa', 'xem nhật ký ra vào', 'báo cáo hoạt động tháng trước',
     'đèn sân bật bao nhiêu lần', 'thống kê cảm biến ngày 1 tháng 12',

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -72,6 +73,31 @@ void main() {
     final icons = FontLoader('MaterialIcons')
       ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));
     await icons.load();
+  });
+  test('AI chat sends requests only to the bridge for the selected ESP32', () async {
+    final home = SmartHome(start: false, assignedDevice: 'selected');
+    addTearDown(home.dispose);
+    final client = Dio(BaseOptions(baseUrl: 'http://localhost:8787'));
+    addTearDown(client.close);
+    final paths = <String>[];
+    var bridgeDevice = 'other';
+    client.interceptors.add(InterceptorsWrapper(onRequest: (request, handler) {
+      paths.add(request.path);
+      handler.resolve(Response(
+        requestOptions: request,
+        data: request.path == '/bridge'
+            ? {'device': bridgeDevice}
+            : {'reply': 'Xin chào', 'actions': []},
+      ));
+    }));
+    final service = HomeAiService(client: client);
+
+    await expectLater(service.ask('Xin chào', home), throwsException);
+    expect(paths, ['/bridge']);
+
+    bridgeDevice = 'selected';
+    expect((await service.ask('Xin chào', home)).reply, 'Xin chào');
+    expect(paths, ['/bridge', '/bridge', '/chat']);
   });
   test(
     'AI plan allows only supported commands with bounded integer timers',

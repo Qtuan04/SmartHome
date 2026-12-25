@@ -114,6 +114,11 @@ void main() {
           await tester.pumpAndSettle();
           expect(tester.takeException(), isNull,
               reason: 'desktop activity $group');
+          if (group == 'An toàn') {
+            expect(find.byType(LineChart), findsOneWidget);
+            await tester.tap(find.widgetWithText(ChoiceChip, 'Cảnh báo'));
+            await tester.pumpAndSettle();
+          }
           expect(find.byType(BarChart), findsOneWidget);
           final chart = tester.widget<BarChart>(find.byType(BarChart));
           expect(chart.data.barGroups.length, 24);

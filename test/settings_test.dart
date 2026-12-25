@@ -38,4 +38,29 @@ void main() {
     home.dispose();
     restored.dispose();
   });
+
+  testWidgets('Contact support opens and closes the hotline dialog', (
+    tester,
+  ) async {
+    final home = SmartHome(start: false, useBridge: false);
+    addTearDown(home.dispose);
+    await tester.pumpWidget(MaterialApp(
+        home: Scaffold(
+            body: SingleChildScrollView(
+                child: HomeSettingsPanel(home: home, open: (_) {})))));
+    await tester.pumpAndSettle();
+    final support = find.widgetWithText(ListTile, 'Liên hệ trợ giúp');
+    await tester.ensureVisible(support);
+    await tester.tap(support);
+    await tester.pumpAndSettle();
+    final hotline = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.text('0336666868'),
+    );
+    expect(hotline, findsOneWidget);
+    await tester.tap(find.text('Đóng'));
+    await tester.pumpAndSettle();
+    expect(hotline, findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

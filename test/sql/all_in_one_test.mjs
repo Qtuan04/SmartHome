@@ -15,7 +15,8 @@ async function counts(db) {
 
 const fresh=new PGlite(); await fresh.waitReady; await roles(fresh);
 await fresh.exec(sql);
-assert.equal((await fresh.query("select count(*) as n from information_schema.tables where table_schema='public'")).rows[0].n,3);
+// dht_data, mqtt_messages, home_activity_records + device_command_log (AI assistant command log).
+assert.equal((await fresh.query("select count(*) as n from information_schema.tables where table_schema='public'")).rows[0].n,4);
 for(const table of telemetry) {
   const columns=(await fresh.query('select column_name from information_schema.columns where table_schema=$1 and table_name=$2',['public',table])).rows.map(x=>x.column_name);
   assert(columns.includes('device_id')); assert(columns.includes('uptime_seconds')); assert(columns.includes('created_at'));
@@ -71,4 +72,4 @@ await legacy.exec(sql);
 assert.equal((await legacy.query('select marker from iothome_archive.gas_data')).rows[0].marker,'keep-gas_data');
 assert.equal((await legacy.query('select marker from iothome_archive_2.gas_data')).rows[0].marker,'new-legacy');
 await legacy.close();
-console.log('Cleanup SQL checks passed: exactly three active tables, all seven archived with data intact, repeat run and recreated legacy tables handled, archive access restricted, MQTT triggers and existing accounts preserved.');
+console.log('Cleanup SQL checks passed: exactly four active tables (3 telemetry + command log), all seven archived with data intact, repeat run and recreated legacy tables handled, archive access restricted, MQTT triggers and existing accounts preserved.');

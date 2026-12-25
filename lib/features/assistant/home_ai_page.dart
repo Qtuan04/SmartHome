@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'home_ai_service.dart';
 import '../../core/services/smart_home_service.dart';
-import 'xiaozhi_view_stub.dart'
+import 'xiaozhi_view_native.dart'
     if (dart.library.js_interop) 'xiaozhi_view_web.dart';
 
 class HomeAiPage extends StatefulWidget {
@@ -19,31 +19,46 @@ class _HomeAiPageState extends State<HomeAiPage> {
   final input = TextEditingController();
   final scroll = ScrollController();
   final messages = <({String text, bool user, bool error})>[];
+  late final scope = jsonEncode([
+    widget.home.storageOwner,
+    widget.home.assignedDevice,
+  ]);
+  late final webChat = widget.service == null ? xiaozhiWebView(scope) : null;
+  final chats = <String, List<Map>>{};
+  String? active;
+  String get storageKey => 'home_ai_chat_v3:$scope';
   bool busy = false, restoring = true;
   String progress = '';
 
   @override
   void initState() {
     super.initState();
-    restoreChat();
+    if (webChat == null) restoreChat();
   }
 
   Future<void> restoreChat() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      final raw = jsonDecode(prefs.getString('home_ai_chat_v2') ?? '[]');
+      final saved = prefs.getString(storageKey);
+      final raw = jsonDecode(saved ?? '{}');
       if (!mounted) return;
-      if (raw is List) {
-        for (final row in raw.whereType<Map>()) {
-          if (row['text'] is String && row['user'] is bool) {
-            messages.add((
-              text: row['text'],
-              user: row['user'],
-              error: row['error'] == true,
-            ));
+      if (raw is Map) {
+        for (final entry in raw.entries) {
+          if (entry.value is List) {
+            final rows = (entry.value as List)
+                .whereType<Map>()
+                .where((r) => r['text'] is String && r['user'] is bool)
+                .toList();
+            if (rows.isNotEmpty) chats[entry.key] = rows;
           }
         }
       }
+      if (saved == null && widget.home.storageOwner == null) {
+        final old = jsonDecode(prefs.getString('home_ai_chat_v2') ?? '[]');
+        if (old is List && old.isNotEmpty)
+          chats['legacy'] = old.whereType<Map>().toList();
+      }
+      if (chats.isNotEmpty) openChat(chats.keys.last);
     } catch (_) {
     } finally {
       if (mounted) {
@@ -53,19 +68,234 @@ class _HomeAiPageState extends State<HomeAiPage> {
     }
   }
 
+  void openChat(String? id) {
+    input.clear();
+    setState(() {
+      active = id;
+      messages.clear();
+      for (final row in chats[id] ?? const <Map>[]) {
+        messages.add((
+          text: row['text'],
+          user: row['user'],
+          error: row['error'] == true,
+        ));
+      }
+    });
+    scrollDown();
+  }
+
   Future<void> saveChat() async {
+    if (messages.isNotEmpty) {
+      final id = active ??= DateTime.now().microsecondsSinceEpoch.toString();
+      final pinned = chats.remove(id)?.first['pinned'] == true;
+      chats[id] = messages
+          .map((m) => {'text': m.text, 'user': m.user, 'error': m.error})
+          .toList();
+      if (pinned) chats[id]!.first['pinned'] = true;
+    }
+    await persistChats();
+  }
+
+  Future<void> persistChats() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      await prefs.setString(
-        'home_ai_chat_v2',
-        jsonEncode(
-          messages
-              .skip(messages.length > 60 ? messages.length - 60 : 0)
-              .map((m) => {'text': m.text, 'user': m.user, 'error': m.error})
-              .toList(),
+      if (!await prefs.setString(storageKey, jsonEncode(chats))) {
+        throw StateError('storage');
+      }
+    } catch (_) {
+      if (mounted)
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Không lưu được lịch sử trên thiết bị.'),
+          ),
+        );
+    }
+  }
+
+  Future<void> showHistory() async {
+    var query = '';
+    final id = await showGeneralDialog<String>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Đóng lịch sử',
+      transitionDuration: const Duration(milliseconds: 220),
+      transitionBuilder: (_, animation, secondary, child) => SlideTransition(
+        position: Tween(
+          begin: const Offset(-1, 0),
+          end: Offset.zero,
+        ).animate(animation),
+        child: child,
+      ),
+      pageBuilder: (sheet, animation, secondary) => Align(
+        alignment: Alignment.centerLeft,
+        child: Drawer(
+          child: SafeArea(
+            child: StatefulBuilder(
+              builder: (context, refresh) {
+                final results = chats.keys
+                    .toList()
+                    .reversed
+                    .where(
+                      (key) => chats[key]!.any(
+                        (m) =>
+                            m['text'].toString().toLowerCase().contains(query),
+                      ),
+                    )
+                    .toList();
+                final pinned = results
+                    .where((id) => chats[id]!.first['pinned'] == true)
+                    .toList();
+                results.removeWhere(pinned.contains);
+                results.insertAll(0, pinned);
+                return Padding(
+                  padding: EdgeInsets.only(
+                    bottom: MediaQuery.viewInsetsOf(context).bottom,
+                  ),
+                  child: SizedBox(
+                    height: double.infinity,
+                    child: Column(
+                      children: [
+                        ListTile(
+                          title: const Text('Smart Home'),
+                          trailing: IconButton(
+                            icon: const Icon(Icons.close),
+                            onPressed: () => Navigator.pop(sheet),
+                          ),
+                        ),
+                        ListTile(
+                          leading: const Icon(Icons.edit_square),
+                          title: const Text('Trò chuyện mới'),
+                          onTap: () => Navigator.pop(sheet, 'new'),
+                        ),
+                        TextField(
+                          decoration: const InputDecoration(
+                            prefixIcon: Icon(Icons.search),
+                            hintText: 'Tìm trong tin nhắn',
+                          ),
+                          onChanged: (value) =>
+                              refresh(() => query = value.trim().toLowerCase()),
+                        ),
+                        if (results.isEmpty)
+                          const ListTile(
+                            title: Text('Không có cuộc trò chuyện.'),
+                          ),
+                        Expanded(
+                          child: ListView.builder(
+                            itemCount: results.length,
+                            itemBuilder: (context, index) {
+                              final key = results[index];
+                              final rows = chats[key]!;
+                              final isPinned = index < pinned.length;
+                              return Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  if (index == 0 || index == pinned.length)
+                                    Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        16,
+                                        20,
+                                        16,
+                                        8,
+                                      ),
+                                      child: Text(
+                                        isPinned ? 'Đã ghim' : 'Gần đây',
+                                        style: Theme.of(
+                                          context,
+                                        ).textTheme.labelLarge,
+                                      ),
+                                    ),
+                                  ListTile(
+                                    selectedTileColor: Theme.of(
+                                      context,
+                                    ).colorScheme.secondaryContainer,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    selected: active == key,
+                                    title: Text(
+                                      rows.first['text'],
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    subtitle: Text('${rows.length} tin nhắn'),
+                                    onTap: () => Navigator.pop(sheet, key),
+                                    trailing: Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        IconButton(
+                                          tooltip: isPinned
+                                              ? 'Bỏ ghim'
+                                              : 'Ghim',
+                                          icon: Icon(
+                                            isPinned
+                                                ? Icons.star
+                                                : Icons.star_border,
+                                          ),
+                                          onPressed: () async {
+                                            refresh(
+                                              () => rows.first['pinned'] =
+                                                  !isPinned,
+                                            );
+                                            await persistChats();
+                                          },
+                                        ),
+                                        IconButton(
+                                          tooltip: 'Xóa cuộc trò chuyện',
+                                          icon: const Icon(
+                                            Icons.delete_outline,
+                                          ),
+                                          onPressed: () async {
+                                            final yes = await showDialog<bool>(
+                                              context: sheet,
+                                              builder: (dialog) => AlertDialog(
+                                                title: const Text(
+                                                  'Xóa cuộc trò chuyện này?',
+                                                ),
+                                                actions: [
+                                                  TextButton(
+                                                    onPressed: () =>
+                                                        Navigator.pop(dialog),
+                                                    child: const Text('Hủy'),
+                                                  ),
+                                                  TextButton(
+                                                    onPressed: () =>
+                                                        Navigator.pop(
+                                                          dialog,
+                                                          true,
+                                                        ),
+                                                    child: const Text('Xóa'),
+                                                  ),
+                                                ],
+                                              ),
+                                            );
+                                            if (yes != true ||
+                                                !mounted ||
+                                                !sheet.mounted)
+                                              return;
+                                            refresh(() => chats.remove(key));
+                                            if (active == key) openChat(null);
+                                            await persistChats();
+                                          },
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              );
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
         ),
-      );
-    } catch (_) {}
+      ),
+    );
+    if (mounted && id != null) openChat(id == 'new' ? null : id);
   }
 
   @override
@@ -157,9 +387,12 @@ class _HomeAiPageState extends State<HomeAiPage> {
 
   @override
   Widget build(BuildContext context) {
-    final voice = widget.service == null ? xiaozhiWebView() : null;
+    final voice = webChat;
     if (voice != null) {
-      return Scaffold(appBar: AppBar(title: const Text('Trợ lí AI')), body: voice);
+      return Scaffold(
+        appBar: AppBar(title: const Text('Trợ lý AI')),
+        body: voice,
+      );
     }
     return buildExistingChat(context);
   }
@@ -185,26 +418,28 @@ class _HomeAiPageState extends State<HomeAiPage> {
     final colors = Theme.of(context).colorScheme;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Trợ lý Nhà Tuấn'),
+        title: const Text('Trợ lý AI'),
         actions: [
+          IconButton(
+            tooltip: 'Lịch sử trò chuyện',
+            icon: const Icon(Icons.history),
+            onPressed: busy || restoring ? null : showHistory,
+          ),
           IconButton(
             tooltip: 'Nhật ký AI',
             icon: const Icon(Icons.receipt_long_outlined),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute(
-                builder: (_) => HomeAiAuditPage(service: service),
-              ),
-            ),
+            onPressed: widget.home.bridgeMatches
+                ? () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => HomeAiAuditPage(service: service),
+                    ),
+                  )
+                : null,
           ),
           IconButton(
             tooltip: 'Cuộc trò chuyện mới',
             icon: const Icon(Icons.add_comment_outlined),
-            onPressed: busy || restoring
-                ? null
-                : () {
-                    setState(() => messages.clear());
-                    saveChat();
-                  },
+            onPressed: busy || restoring ? null : () => openChat(null),
           ),
         ],
       ),
@@ -429,7 +664,7 @@ class _HomeAiPageState extends State<HomeAiPage> {
                           textInputAction: TextInputAction.send,
                           onSubmitted: (_) => send(),
                           decoration: InputDecoration(
-                              hintText: 'Nhắn cho trợ lý Nhà Tuấn…',
+                            hintText: 'Nhắn cho trợ lý AI…',
                             counterText: '',
                             filled: true,
                             fillColor: colors.surfaceContainerLow,
@@ -510,7 +745,7 @@ class _HomeAiAuditPageState extends State<HomeAiAuditPage> {
                 {
                   'planned': 'Chưa có xác nhận thực hiện',
                   'answered': 'Đã trả lời',
-                  'confirmed': 'ESP32 đã xác nhận (app báo)',
+                  'confirmed': 'Ứng dụng đã nhận xác nhận từ ESP32',
                   'failed': 'Không thực hiện được',
                   'unknown': 'Đã gửi, chưa rõ kết quả',
                 }[row['status']] ??

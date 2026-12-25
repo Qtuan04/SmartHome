@@ -1,5 +1,5 @@
 name: iot_controller
-description: Nhà thông minh của Tuấn — ESP32, MQTT, Supabase và Gemini.
+description: Nhà thông minh của Tuấn — ESP32, MQTT, Supabase và Xiaozhi.
 publish_to: 'none'
 version: 1.0.0+1
 
@@ -10,6 +10,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  cupertino_icons: ^1.0.9
   mqtt_client: ^10.11.1
   fl_chart: ^0.68.0
   url_launcher: ^6.3.2
@@ -17,6 +18,8 @@ dependencies:
   shared_preferences: ^2.2.2
   web: 1.0.0
   supabase_flutter: ^2.18.3
+  webview_flutter: 4.13.0
+  permission_handler: 12.0.1
 
 dev_dependencies:
   flutter_test:
